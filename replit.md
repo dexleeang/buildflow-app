@@ -53,12 +53,27 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - **Contractor**: View assigned projects, post daily updates, submit change requests  
 - **Client**: View progress, approve/reject quotes and changes, pay invoices
 
-#### Demo Data
+#### Key Components
+- `components/SignatureApprovalModal.tsx` — typed e-signature modal with legal checkbox, cost/schedule summary, success state
+- `components/ApprovalCard.tsx` — approval card with Sign & Approve → opens signature modal; shows signed badge
+- `components/UpdatePhotoCard.tsx` — PhotoThumb and PhotoGrid for colored photo placeholders (no real uploads)
+- `components/MessageBubble.tsx` — message bubbles
+- `components/DevRoleSwitcher.tsx` — dev-only floating role switcher button (__DEV__ only)
+
+#### Features
+- **Updates Tab** (project detail) — visual feed with category banners, colored photo grids, builder badge, tap-to-detail modal, create update modal with category picker
+- **Signature Approvals** — clients sign approvals via typed e-signature flow; signed badge shows on approved items
+- **Chat with Image Picker** — 📷 button opens modal to choose from project update photos; selected photo appears inline
+- **Mark Messages Read** — entering a chat thread auto-marks all messages as read; badge clears
+- **Dev Role Switcher** — 🛠 floating button for fast role switching during development
+
+#### Demo Data (v3)
 - 2 demo projects (Riverside Modern Home + Downtown Office Renovation)
-- 6 demo messages across projects
-- 3 pending approvals
-- 4 daily updates
+- 7 demo messages including 1 with update photo attachment
+- 3 pending approvals (ready to sign as client)
+- 5 daily updates with 12 colored photo placeholders across framing/plumbing/hvac/milestone categories
 - Full schedule timelines
 - Multiple invoices (paid, sent, overdue)
 - Change orders (submitted, approved)
 - Files catalog
+- Data versioning via `buildflow_data_version` key to handle schema migrations

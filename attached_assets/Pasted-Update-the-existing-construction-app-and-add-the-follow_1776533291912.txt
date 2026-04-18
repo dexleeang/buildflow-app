@@ -1,0 +1,358 @@
+Update the existing construction app and add the following features and fixes. Keep the current design language clean, mobile-first, and easy to navigate. Do not make the interface feel cluttered.
+
+GOAL:
+Improve project approvals, photo-based communication, and notification behavior so the app feels smoother and more practical for builders, contractors, and clients.
+
+-----------------------------------
+1. SIGNATURE BOX FOR CLIENT APPROVALS
+-----------------------------------
+
+Add a reusable digital signature approval component that can be used anywhere a client must approve a change, sign a quote, or agree to a document.
+
+REQUIREMENTS:
+- Create a reusable “SignatureApprovalModal” component
+- This modal should open when a client clicks:
+  - Approve Change
+  - Sign Quote
+  - Agree to Document
+  - Approve Add-On
+- Include:
+  - document title
+  - summary of what is being approved
+  - cost impact
+  - schedule impact
+  - uploaded attachment preview if available
+  - typed legal confirmation text checkbox
+  - signature box area
+  - typed full name field
+  - date field auto-filled
+  - submit approval button
+  - decline button
+
+SIGNATURE OPTIONS:
+- Let the client either:
+  1. draw a signature in a signature pad
+  2. type their full name as an e-signature
+- Store both the signature type and approval metadata
+
+APPROVAL DATA TO STORE:
+- approval id
+- project id
+- user id
+- document type
+- document id
+- approved / declined status
+- signed name
+- signature image if drawn
+- approval timestamp
+- comment / note
+- ip placeholder field for future use
+
+UX:
+- Make it look professional and trustworthy
+- Use a clean signature area with clear instructions
+- Show a success state after signing
+- Once approved, mark the item as signed and lock further edits unless reopened by builder
+- Show signed status badge on the document
+
+USE CASES:
+- initial quote approval
+- change order approval
+- add-on approval
+- agreement to uploaded documents
+- general client signoff
+
+-----------------------------------
+2. NEW SUB TAB: UPDATES
+-----------------------------------
+
+Inside each project, add a sub tab called “Updates”.
+
+Project sub tabs should now be:
+- Overview
+- Quote
+- Schedule
+- Updates
+- Change Orders
+- Files
+- Invoices
+
+PURPOSE OF UPDATES:
+This is a visual progress feed where builders can upload project photos and short updates for clients and contractors to view.
+
+UPDATES REQUIREMENTS:
+- Builders can create update posts
+- Contractors can view updates
+- Clients can view updates
+- Contractors may be allowed to comment, but only builders create official update posts
+- Each update post can include:
+  - title
+  - text description
+  - date
+  - author
+  - tagged project stage or category
+  - multiple uploaded photos
+  - optional labels like:
+    - framing
+    - electrical
+    - plumbing
+    - finishing
+    - issue
+    - milestone
+- Display updates in a clean timeline or feed style
+- Allow image gallery view with tap-to-expand
+- Show newest first
+- Allow filters by category, date, and photo-only
+
+UX DETAILS:
+- Make this tab highly visual
+- Use cards with image thumbnails
+- Clicking an update opens full details and all attached images
+- Add “builder update” badge so it is clear these are official project updates
+
+-----------------------------------
+3. PULL IMAGES FROM UPDATES INTO CHAT
+-----------------------------------
+
+Enhance the chat system so users can pull previously uploaded builder images from the Updates tab into chat messages.
+
+FEATURE REQUIREMENTS:
+- In chat, when attaching an image, include two options:
+  1. Upload new image
+  2. Choose from Project Updates
+- If user chooses “Choose from Project Updates”:
+  - open a modal or drawer
+  - show update images from that specific project
+  - allow search/filter by update title/date/category
+  - allow selecting one or multiple images
+- Insert selected images into the draft chat message
+- Preserve a link/reference to the original update post the image came from
+
+CHAT IMAGE USE CASE:
+- Client sees a builder photo in Updates
+- Client opens chat
+- Client selects that image from Updates
+- Client sends message like:
+  “What is happening in this area?”
+- Builder sees the message with the selected update image attached
+
+UI DETAILS:
+- In the image picker, clearly label source:
+  - Uploaded Now
+  - From Updates
+- When an image from updates is used in chat, show a small label like:
+  “From Update: Kitchen Electrical Progress”
+- Make this easy and fast on mobile
+
+DATA REQUIREMENTS:
+- Support chat attachments that can reference:
+  - uploaded file directly
+  - update photo id
+  - source update id
+
+-----------------------------------
+4. FIX NOTIFICATIONS BEHAVIOR
+-----------------------------------
+
+Fix the notifications system so notifications clear properly when they have already been viewed.
+
+CURRENT PROBLEM:
+Notifications remain visible even after the user has opened the related chat or seen the message.
+
+NEW BEHAVIOR:
+- Mark chat notifications as read when the user opens the relevant chat thread
+- Mark message notifications as read when the newest unseen messages become visible
+- Remove unread badge count when messages are read
+- Mark update notifications as read when user opens that update
+- Mark approval notifications as read when user opens the approval item
+- Mark invoice notifications as read when user opens the invoice
+- Mark schedule notifications as read when user opens the schedule item
+
+NOTIFICATION LOGIC:
+- Add notification read/unread state
+- Add seen timestamp
+- Add related entity type and related entity id
+- Support soft removal from notification list once read, or move read notifications to a separate “Earlier” section
+- Update badge counts in real time
+
+CHAT-SPECIFIC FIX:
+- If I go into the chat and view the messages, the red notification badge should disappear
+- If I open a message thread from notifications, that notification should immediately be marked as read
+- If I have already seen the messages, they should not keep showing as unread
+- Handle this correctly across mobile and desktop
+
+OPTIONAL GOOD UX:
+- Add “Mark all as read”
+- Add swipe to dismiss on mobile
+- Add tabs:
+  - Unread
+  - All
+
+-----------------------------------
+5. PERMISSIONS
+-----------------------------------
+
+Ensure permissions are correct:
+
+BUILDERS:
+- can create updates
+- can upload photos to updates
+- can send chat messages
+- can request approvals
+- can view and manage signatures
+
+CONTRACTORS:
+- can view updates
+- can use update images inside chat
+- can send chat messages
+- can view approvals relevant to assigned projects
+- cannot sign client-only approvals unless explicitly allowed
+
+CLIENTS:
+- can view updates
+- can use update images in chat
+- can send chat messages
+- can sign/approve documents through signature box
+- can decline approvals
+- cannot post official builder updates
+
+-----------------------------------
+6. DATABASE / DATA MODEL UPDATES
+-----------------------------------
+
+Update database schema to support:
+
+TABLES / FIELDS TO ADD OR IMPROVE:
+
+approvals
+- id
+- project_id
+- document_type
+- document_id
+- requested_by_user_id
+- target_user_id
+- status
+- cost_impact
+- schedule_impact
+- approval_note
+- signed_name
+- signature_type
+- signature_image_url
+- approved_at
+- declined_at
+
+project_updates
+- id
+- project_id
+- author_user_id
+- title
+- body
+- category
+- created_at
+
+project_update_photos
+- id
+- update_id
+- image_url
+- caption
+- created_at
+
+messages
+- id
+- thread_id
+- sender_user_id
+- body
+- created_at
+- read_at
+
+message_attachments
+- id
+- message_id
+- attachment_type
+- file_url
+- source_update_id
+- source_update_photo_id
+
+notifications
+- id
+- user_id
+- type
+- title
+- body
+- related_entity_type
+- related_entity_id
+- is_read
+- read_at
+- created_at
+
+-----------------------------------
+7. UI / COMPONENTS TO BUILD
+-----------------------------------
+
+Build or update these components:
+- SignatureApprovalModal
+- SignaturePad
+- ApprovalSummaryCard
+- ProjectUpdatesFeed
+- UpdateCard
+- UpdateDetailModal
+- UpdateImagePickerForChat
+- NotificationsPanel
+- NotificationBadge
+- MarkAllAsReadButton
+
+-----------------------------------
+8. DEMO FLOW TO SUPPORT
+-----------------------------------
+
+Make sure the demo supports this exact flow:
+
+1. Builder posts an update with photos in the Updates tab
+2. Client opens Updates and sees those photos
+3. Client goes into chat
+4. Client chooses “From Updates”
+5. Client selects one of the builder photos
+6. Client sends a question about that image
+7. Builder opens the chat
+8. Chat notification clears automatically after viewing
+9. Builder sends a reply
+10. Client receives the reply and once they open it, the unread notification clears
+11. Builder submits a change order
+12. Client opens the approval
+13. Client signs using the signature box
+14. The item becomes approved and marked as signed
+
+-----------------------------------
+9. DESIGN STANDARDS
+-----------------------------------
+
+Keep everything:
+- clean
+- premium
+- mobile-friendly
+- simple to understand
+- not cluttered
+- easy to navigate for non-technical users
+
+Use:
+- clear cards
+- status badges
+- timeline/feed layouts
+- modals and drawers where appropriate
+- polished empty states
+- subtle shadows
+- strong spacing
+- easy tap targets on mobile
+
+Do not make this feel like a complicated admin dashboard.
+
+-----------------------------------
+10. FINAL DELIVERABLE
+-----------------------------------
+
+Update the existing app with these new features and fixes:
+- reusable client signature approval box
+- Updates sub tab with builder photo posts
+- ability to pull update photos directly into chat
+- proper read/unread notification clearing logic
+- seeded demo data showing all of this working

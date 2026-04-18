@@ -13,6 +13,34 @@ export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "partial";
 export type QuoteStatus = "draft" | "sent" | "approved" | "rejected" | "revised";
 export type ChangeOrderStatus = "draft" | "submitted" | "approved" | "rejected";
 export type ScheduleStatus = "upcoming" | "in_progress" | "delayed" | "completed";
+export type UpdateCategory =
+  | "framing"
+  | "electrical"
+  | "plumbing"
+  | "finishing"
+  | "issue"
+  | "milestone"
+  | "general"
+  | "hvac"
+  | "roofing"
+  | "foundation";
+
+export interface UpdatePhoto {
+  id: string;
+  label?: string;
+  color: string;
+  category?: UpdateCategory;
+}
+
+export interface MessageAttachment {
+  id: string;
+  type: "update_photo";
+  sourceUpdateId: string;
+  sourceUpdatePhotoId: string;
+  updateTitle: string;
+  photoLabel?: string;
+  photoColor: string;
+}
 
 export interface Project {
   id: string;
@@ -40,6 +68,7 @@ export interface Message {
   content: string;
   timestamp: string;
   isRead: boolean;
+  attachments?: MessageAttachment[];
 }
 
 export interface Quote {
@@ -74,6 +103,10 @@ export interface Approval {
   status: ApprovalStatus;
   createdAt: string;
   description?: string;
+  signedName?: string;
+  signatureType?: "typed" | "drawn";
+  signedAt?: string;
+  signatureComment?: string;
 }
 
 export interface DailyUpdate {
@@ -83,10 +116,13 @@ export interface DailyUpdate {
   authorName: string;
   authorRole: string;
   date: string;
+  title?: string;
   content: string;
   weather?: string;
   blockers?: string;
-  photos: string[];
+  photos: UpdatePhoto[];
+  category?: UpdateCategory;
+  isOfficialUpdate?: boolean;
 }
 
 export interface ScheduleItem {
@@ -159,6 +195,12 @@ interface AppData {
   files: ProjectFile[];
 }
 
+interface SignApprovalData {
+  signedName: string;
+  signatureType: "typed" | "drawn";
+  signatureComment?: string;
+}
+
 interface AppDataContextValue extends AppData {
   getProjectById: (id: string) => Project | undefined;
   getProjectMessages: (projectId: string) => Message[];
@@ -173,8 +215,10 @@ interface AppDataContextValue extends AppData {
   addMessage: (msg: Omit<Message, "id" | "timestamp" | "isRead">) => void;
   addDailyUpdate: (update: Omit<DailyUpdate, "id">) => void;
   updateApproval: (id: string, status: ApprovalStatus) => void;
+  signApproval: (id: string, data: SignApprovalData) => void;
   updateChangeOrder: (id: string, status: ChangeOrderStatus) => void;
   getTotalUnread: (userId: string) => number;
+  markProjectMessagesRead: (projectId: string, userId: string) => void;
 }
 
 const DEMO_DATA: AppData = {
@@ -251,16 +295,37 @@ const DEMO_DATA: AppData = {
       id: "msg-4",
       projectId: "proj-1",
       threadId: "thread-1",
-      senderId: "contractor-1",
-      senderName: "Sarah Chen",
-      senderRole: "contractor",
-      content:
-        "Confirmed. I'll have the rough plumbing inspection report ready for review by then.",
+      senderId: "client-1",
+      senderName: "James Thompson",
+      senderRole: "client",
+      content: "What's going on in this area? It looks like a gap in the framing.",
       timestamp: "2026-04-17T11:00:00Z",
       isRead: false,
+      attachments: [
+        {
+          id: "att-1",
+          type: "update_photo",
+          sourceUpdateId: "du-1",
+          sourceUpdatePhotoId: "ph-2",
+          updateTitle: "Second Floor Framing Progress",
+          photoLabel: "Window rough openings - east wall",
+          photoColor: "#92400e",
+        },
+      ],
     },
     {
       id: "msg-5",
+      projectId: "proj-1",
+      threadId: "thread-1",
+      senderId: "builder-1",
+      senderName: "Marcus Rivera",
+      senderRole: "builder",
+      content: "That's actually the window rough opening for the master bedroom — it's intentional and per spec!",
+      timestamp: "2026-04-17T11:20:00Z",
+      isRead: false,
+    },
+    {
+      id: "msg-6",
       projectId: "proj-2",
       threadId: "thread-2",
       senderId: "contractor-1",
@@ -272,7 +337,7 @@ const DEMO_DATA: AppData = {
       isRead: false,
     },
     {
-      id: "msg-6",
+      id: "msg-7",
       projectId: "proj-2",
       threadId: "thread-2",
       senderId: "builder-1",
@@ -290,124 +355,33 @@ const DEMO_DATA: AppData = {
       projectId: "proj-1",
       status: "approved",
       items: [
-        {
-          id: "qi-1",
-          description: "Site Preparation & Foundation",
-          quantity: 1,
-          unitPrice: 48000,
-          total: 48000,
-        },
-        {
-          id: "qi-2",
-          description: "Framing (Labor & Materials)",
-          quantity: 1,
-          unitPrice: 95000,
-          total: 95000,
-        },
-        {
-          id: "qi-3",
-          description: "Roofing System",
-          quantity: 1,
-          unitPrice: 32000,
-          total: 32000,
-        },
-        {
-          id: "qi-4",
-          description: "Plumbing Rough-In",
-          quantity: 1,
-          unitPrice: 28000,
-          total: 28000,
-        },
-        {
-          id: "qi-5",
-          description: "Electrical System",
-          quantity: 1,
-          unitPrice: 35000,
-          total: 35000,
-        },
-        {
-          id: "qi-6",
-          description: "HVAC Installation",
-          quantity: 1,
-          unitPrice: 22000,
-          total: 22000,
-        },
-        {
-          id: "qi-7",
-          description: "Interior Finishes & Fixtures",
-          quantity: 1,
-          unitPrice: 85000,
-          total: 85000,
-        },
-        {
-          id: "qi-8",
-          description: "Project Management & Overhead",
-          quantity: 1,
-          unitPrice: 25000,
-          total: 25000,
-        },
+        { id: "qi-1", description: "Site Preparation & Foundation", quantity: 1, unitPrice: 48000, total: 48000 },
+        { id: "qi-2", description: "Framing (Labor & Materials)", quantity: 1, unitPrice: 95000, total: 95000 },
+        { id: "qi-3", description: "Roofing System", quantity: 1, unitPrice: 32000, total: 32000 },
+        { id: "qi-4", description: "Plumbing Rough-In", quantity: 1, unitPrice: 28000, total: 28000 },
+        { id: "qi-5", description: "Electrical System", quantity: 1, unitPrice: 35000, total: 35000 },
+        { id: "qi-6", description: "HVAC Installation", quantity: 1, unitPrice: 22000, total: 22000 },
+        { id: "qi-7", description: "Interior Finishes & Fixtures", quantity: 1, unitPrice: 85000, total: 85000 },
+        { id: "qi-8", description: "Project Management & Overhead", quantity: 1, unitPrice: 25000, total: 25000 },
       ],
       subtotal: 370000,
       tax: 29600,
       total: 399600,
       createdAt: "2025-12-20T10:00:00Z",
-      notes:
-        "This quote is valid for 30 days. Prices subject to change based on material availability.",
+      notes: "This quote is valid for 30 days. Prices subject to change based on material availability.",
     },
     {
       id: "quote-2",
       projectId: "proj-2",
       status: "approved",
       items: [
-        {
-          id: "qi-9",
-          description: "Demolition & Site Prep",
-          quantity: 1,
-          unitPrice: 15000,
-          total: 15000,
-        },
-        {
-          id: "qi-10",
-          description: "HVAC Replacement",
-          quantity: 1,
-          unitPrice: 45000,
-          total: 45000,
-        },
-        {
-          id: "qi-11",
-          description: "Electrical Upgrade",
-          quantity: 1,
-          unitPrice: 28000,
-          total: 28000,
-        },
-        {
-          id: "qi-12",
-          description: "Flooring (Commercial Grade)",
-          quantity: 2800,
-          unitPrice: 12,
-          total: 33600,
-        },
-        {
-          id: "qi-13",
-          description: "Partition Walls & Offices",
-          quantity: 1,
-          unitPrice: 42000,
-          total: 42000,
-        },
-        {
-          id: "qi-14",
-          description: "Lighting & Electrical Fixtures",
-          quantity: 1,
-          unitPrice: 18000,
-          total: 18000,
-        },
-        {
-          id: "qi-15",
-          description: "Painting & Finishes",
-          quantity: 1,
-          unitPrice: 12400,
-          total: 12400,
-        },
+        { id: "qi-9", description: "Demolition & Site Prep", quantity: 1, unitPrice: 15000, total: 15000 },
+        { id: "qi-10", description: "HVAC Replacement", quantity: 1, unitPrice: 45000, total: 45000 },
+        { id: "qi-11", description: "Electrical Upgrade", quantity: 1, unitPrice: 28000, total: 28000 },
+        { id: "qi-12", description: "Flooring (Commercial Grade)", quantity: 2800, unitPrice: 12, total: 33600 },
+        { id: "qi-13", description: "Partition Walls & Offices", quantity: 1, unitPrice: 42000, total: 42000 },
+        { id: "qi-14", description: "Lighting & Electrical Fixtures", quantity: 1, unitPrice: 18000, total: 18000 },
+        { id: "qi-15", description: "Painting & Finishes", quantity: 1, unitPrice: 12400, total: 12400 },
       ],
       subtotal: 194000,
       tax: 15520,
@@ -467,11 +441,18 @@ const DEMO_DATA: AppData = {
       authorName: "Marcus Rivera",
       authorRole: "builder",
       date: "2026-04-17",
+      title: "Second Floor Framing Progress",
       content:
         "Second floor framing 70% complete. Crew of 8 on site. Excellent progress today despite morning heat. All structural members installed per engineering specs. Window rough openings confirmed with architect.",
       weather: "Sunny, 82°F",
       blockers: "None",
-      photos: [],
+      category: "framing",
+      isOfficialUpdate: true,
+      photos: [
+        { id: "ph-1", label: "Second floor framing — east wall", color: "#b45309", category: "framing" },
+        { id: "ph-2", label: "Window rough openings — east wall", color: "#92400e", category: "framing" },
+        { id: "ph-3", label: "Structural beam installation", color: "#78350f", category: "framing" },
+      ],
     },
     {
       id: "du-2",
@@ -480,10 +461,16 @@ const DEMO_DATA: AppData = {
       authorName: "Sarah Chen",
       authorRole: "contractor",
       date: "2026-04-17",
+      title: "Rough Plumbing Complete",
       content:
         "Completed rough plumbing for master bathroom and two secondary baths. All lines pressure tested and passed. Running main supply line to kitchen tomorrow.",
       weather: "Sunny, 82°F",
-      photos: [],
+      category: "plumbing",
+      isOfficialUpdate: false,
+      photos: [
+        { id: "ph-4", label: "Master bath rough plumbing", color: "#1d4ed8", category: "plumbing" },
+        { id: "ph-5", label: "Main supply line routing", color: "#1e40af", category: "plumbing" },
+      ],
     },
     {
       id: "du-3",
@@ -492,10 +479,16 @@ const DEMO_DATA: AppData = {
       authorName: "Marcus Rivera",
       authorRole: "builder",
       date: "2026-04-16",
+      title: "First Floor Framing — Milestone Complete",
       content:
         "First floor framing complete and passed inspection. Started second floor framing in the afternoon. Delivered 4 pallets of lumber for upper levels.",
       weather: "Partly cloudy, 78°F",
-      photos: [],
+      category: "milestone",
+      isOfficialUpdate: true,
+      photos: [
+        { id: "ph-6", label: "First floor fully framed", color: "#065f46", category: "milestone" },
+        { id: "ph-7", label: "Inspection pass sign-off", color: "#047857", category: "milestone" },
+      ],
     },
     {
       id: "du-4",
@@ -504,186 +497,59 @@ const DEMO_DATA: AppData = {
       authorName: "Sarah Chen",
       authorRole: "contractor",
       date: "2026-04-16",
+      title: "HVAC Installation Complete",
       content:
         "All HVAC units installed and tested. System is running at optimal efficiency. Started ductwork routing in the north wing. On track for Friday completion.",
       weather: "Indoor site",
-      photos: [],
+      category: "hvac",
+      isOfficialUpdate: true,
+      photos: [
+        { id: "ph-8", label: "HVAC units installed — north wing", color: "#0f766e", category: "hvac" },
+        { id: "ph-9", label: "Ductwork routing in progress", color: "#0d9488", category: "hvac" },
+        { id: "ph-10", label: "Control panel wiring", color: "#0e7490", category: "electrical" },
+      ],
+    },
+    {
+      id: "du-5",
+      projectId: "proj-1",
+      authorId: "builder-1",
+      authorName: "Marcus Rivera",
+      authorRole: "builder",
+      date: "2026-04-14",
+      title: "Foundation Inspection — Passed",
+      content:
+        "City inspector visited today. Foundation passed all structural checks. Framing crew arrived and started layout. Excellent start to the week.",
+      weather: "Clear, 76°F",
+      category: "foundation",
+      isOfficialUpdate: true,
+      photos: [
+        { id: "ph-11", label: "Foundation inspection complete", color: "#7c3aed", category: "foundation" },
+        { id: "ph-12", label: "Framing crew layout begins", color: "#6d28d9", category: "framing" },
+      ],
     },
   ],
   scheduleItems: [
-    {
-      id: "sched-1",
-      projectId: "proj-1",
-      title: "Foundation & Slab",
-      description: "Excavation, forms, pour, and cure",
-      startDate: "2026-01-15",
-      endDate: "2026-02-10",
-      status: "completed",
-    },
-    {
-      id: "sched-2",
-      projectId: "proj-1",
-      title: "First Floor Framing",
-      startDate: "2026-02-12",
-      endDate: "2026-03-15",
-      status: "completed",
-    },
-    {
-      id: "sched-3",
-      projectId: "proj-1",
-      title: "Second Floor Framing",
-      startDate: "2026-03-16",
-      endDate: "2026-04-25",
-      status: "in_progress",
-    },
-    {
-      id: "sched-4",
-      projectId: "proj-1",
-      title: "Rough Plumbing",
-      startDate: "2026-04-10",
-      endDate: "2026-04-30",
-      status: "in_progress",
-    },
-    {
-      id: "sched-5",
-      projectId: "proj-1",
-      title: "Roofing Installation",
-      startDate: "2026-04-28",
-      endDate: "2026-05-20",
-      status: "upcoming",
-    },
-    {
-      id: "sched-6",
-      projectId: "proj-1",
-      title: "Electrical Rough-In",
-      startDate: "2026-05-01",
-      endDate: "2026-05-25",
-      status: "upcoming",
-    },
-    {
-      id: "sched-7",
-      projectId: "proj-1",
-      title: "Insulation & Drywall",
-      startDate: "2026-05-26",
-      endDate: "2026-06-30",
-      status: "upcoming",
-    },
-    {
-      id: "sched-8",
-      projectId: "proj-1",
-      title: "Interior Finishes",
-      startDate: "2026-07-01",
-      endDate: "2026-08-15",
-      status: "upcoming",
-    },
-    {
-      id: "sched-9",
-      projectId: "proj-1",
-      title: "Final Inspections & CO",
-      startDate: "2026-08-16",
-      endDate: "2026-08-30",
-      status: "upcoming",
-    },
-    {
-      id: "sched-10",
-      projectId: "proj-2",
-      title: "Demolition",
-      startDate: "2025-11-01",
-      endDate: "2025-11-20",
-      status: "completed",
-    },
-    {
-      id: "sched-11",
-      projectId: "proj-2",
-      title: "HVAC Installation",
-      startDate: "2025-11-21",
-      endDate: "2026-01-15",
-      status: "completed",
-    },
-    {
-      id: "sched-12",
-      projectId: "proj-2",
-      title: "Electrical Work",
-      startDate: "2026-01-16",
-      endDate: "2026-02-28",
-      status: "completed",
-    },
-    {
-      id: "sched-13",
-      projectId: "proj-2",
-      title: "Flooring Installation",
-      startDate: "2026-03-01",
-      endDate: "2026-03-31",
-      status: "completed",
-    },
-    {
-      id: "sched-14",
-      projectId: "proj-2",
-      title: "Interior Fit-Out & Partitions",
-      startDate: "2026-04-01",
-      endDate: "2026-04-25",
-      status: "in_progress",
-    },
-    {
-      id: "sched-15",
-      projectId: "proj-2",
-      title: "Final Finishes & Punch List",
-      startDate: "2026-04-26",
-      endDate: "2026-04-30",
-      status: "upcoming",
-    },
+    { id: "sched-1", projectId: "proj-1", title: "Foundation & Slab", description: "Excavation, forms, pour, and cure", startDate: "2026-01-15", endDate: "2026-02-10", status: "completed" },
+    { id: "sched-2", projectId: "proj-1", title: "First Floor Framing", startDate: "2026-02-12", endDate: "2026-03-15", status: "completed" },
+    { id: "sched-3", projectId: "proj-1", title: "Second Floor Framing", startDate: "2026-03-16", endDate: "2026-04-25", status: "in_progress" },
+    { id: "sched-4", projectId: "proj-1", title: "Rough Plumbing", startDate: "2026-04-10", endDate: "2026-04-30", status: "in_progress" },
+    { id: "sched-5", projectId: "proj-1", title: "Roofing Installation", startDate: "2026-04-28", endDate: "2026-05-20", status: "upcoming" },
+    { id: "sched-6", projectId: "proj-1", title: "Electrical Rough-In", startDate: "2026-05-01", endDate: "2026-05-25", status: "upcoming" },
+    { id: "sched-7", projectId: "proj-1", title: "Insulation & Drywall", startDate: "2026-05-26", endDate: "2026-06-30", status: "upcoming" },
+    { id: "sched-8", projectId: "proj-1", title: "Interior Finishes", startDate: "2026-07-01", endDate: "2026-08-15", status: "upcoming" },
+    { id: "sched-9", projectId: "proj-1", title: "Final Inspections & CO", startDate: "2026-08-16", endDate: "2026-08-30", status: "upcoming" },
+    { id: "sched-10", projectId: "proj-2", title: "Demolition", startDate: "2025-11-01", endDate: "2025-11-20", status: "completed" },
+    { id: "sched-11", projectId: "proj-2", title: "HVAC Installation", startDate: "2025-11-21", endDate: "2026-01-15", status: "completed" },
+    { id: "sched-12", projectId: "proj-2", title: "Electrical Work", startDate: "2026-01-16", endDate: "2026-02-28", status: "completed" },
+    { id: "sched-13", projectId: "proj-2", title: "Flooring Installation", startDate: "2026-03-01", endDate: "2026-03-31", status: "completed" },
+    { id: "sched-14", projectId: "proj-2", title: "Interior Fit-Out & Partitions", startDate: "2026-04-01", endDate: "2026-04-25", status: "in_progress" },
+    { id: "sched-15", projectId: "proj-2", title: "Final Finishes & Punch List", startDate: "2026-04-26", endDate: "2026-04-30", status: "upcoming" },
   ],
   changeOrders: [
-    {
-      id: "co-1",
-      projectId: "proj-1",
-      title: "Upgraded Kitchen Island Countertop",
-      description:
-        "Client requested upgrade from standard quartz to premium Calacatta marble for the kitchen island.",
-      costImpact: 4200,
-      timeImpact: 3,
-      status: "submitted",
-      submittedBy: "Marcus Rivera",
-      submittedByRole: "builder",
-      createdAt: "2026-04-15T10:00:00Z",
-    },
-    {
-      id: "co-2",
-      projectId: "proj-1",
-      title: "Additional Exterior Outlet Points",
-      description: "Adding 4 exterior GFCI outlets for outdoor entertaining.",
-      costImpact: 1800,
-      timeImpact: 1,
-      status: "submitted",
-      submittedBy: "Sarah Chen",
-      submittedByRole: "contractor",
-      createdAt: "2026-04-14T14:30:00Z",
-    },
-    {
-      id: "co-3",
-      projectId: "proj-1",
-      title: "Smart Home Hub Installation",
-      description:
-        "Installation of whole-home automation hub and integration with lighting, HVAC, and security.",
-      costImpact: 6500,
-      timeImpact: 5,
-      status: "approved",
-      submittedBy: "Marcus Rivera",
-      submittedByRole: "builder",
-      createdAt: "2026-03-20T10:00:00Z",
-    },
-    {
-      id: "co-4",
-      projectId: "proj-2",
-      title: "Executive Bathroom Addition",
-      description: "Addition of private executive bathroom off main conference room.",
-      costImpact: 18500,
-      timeImpact: 14,
-      status: "submitted",
-      submittedBy: "Marcus Rivera",
-      submittedByRole: "builder",
-      createdAt: "2026-04-12T09:00:00Z",
-    },
+    { id: "co-1", projectId: "proj-1", title: "Upgraded Kitchen Island Countertop", description: "Client requested upgrade from standard quartz to premium Calacatta marble for the kitchen island.", costImpact: 4200, timeImpact: 3, status: "submitted", submittedBy: "Marcus Rivera", submittedByRole: "builder", createdAt: "2026-04-15T10:00:00Z" },
+    { id: "co-2", projectId: "proj-1", title: "Additional Exterior Outlet Points", description: "Adding 4 exterior GFCI outlets for outdoor entertaining.", costImpact: 1800, timeImpact: 1, status: "submitted", submittedBy: "Sarah Chen", submittedByRole: "contractor", createdAt: "2026-04-14T14:30:00Z" },
+    { id: "co-3", projectId: "proj-1", title: "Smart Home Hub Installation", description: "Installation of whole-home automation hub and integration with lighting, HVAC, and security.", costImpact: 6500, timeImpact: 2, status: "approved", submittedBy: "Marcus Rivera", submittedByRole: "builder", createdAt: "2026-03-20T09:00:00Z" },
+    { id: "co-4", projectId: "proj-2", title: "Executive Bathroom Addition", description: "Addition of private executive bathroom off main conference room. Includes full plumbing, tile, and fixtures.", costImpact: 18500, timeImpact: 14, status: "submitted", submittedBy: "Marcus Rivera", submittedByRole: "builder", createdAt: "2026-04-12T09:00:00Z" },
   ],
   invoices: [
     {
@@ -691,15 +557,7 @@ const DEMO_DATA: AppData = {
       projectId: "proj-1",
       invoiceNumber: "INV-2026-001",
       status: "paid",
-      items: [
-        {
-          id: "ii-1",
-          description: "Project Deposit (10%)",
-          quantity: 1,
-          unitPrice: 39960,
-          total: 39960,
-        },
-      ],
+      items: [{ id: "ii-1", description: "Project Deposit (10%)", quantity: 1, unitPrice: 39960, total: 39960 }],
       subtotal: 39960,
       tax: 0,
       total: 39960,
@@ -712,15 +570,7 @@ const DEMO_DATA: AppData = {
       projectId: "proj-1",
       invoiceNumber: "INV-2026-003",
       status: "paid",
-      items: [
-        {
-          id: "ii-2",
-          description: "Foundation & Site Prep (Progress Draw)",
-          quantity: 1,
-          unitPrice: 48000,
-          total: 48000,
-        },
-      ],
+      items: [{ id: "ii-2", description: "Foundation & Site Prep (Progress Draw)", quantity: 1, unitPrice: 48000, total: 48000 }],
       subtotal: 48000,
       tax: 3840,
       total: 51840,
@@ -734,20 +584,8 @@ const DEMO_DATA: AppData = {
       invoiceNumber: "INV-2026-007",
       status: "sent",
       items: [
-        {
-          id: "ii-3",
-          description: "Framing Progress Draw (50%)",
-          quantity: 1,
-          unitPrice: 47500,
-          total: 47500,
-        },
-        {
-          id: "ii-4",
-          description: "Smart Home Hub (CO-3 Approved)",
-          quantity: 1,
-          unitPrice: 6500,
-          total: 6500,
-        },
+        { id: "ii-3", description: "Framing Progress Draw (50%)", quantity: 1, unitPrice: 47500, total: 47500 },
+        { id: "ii-4", description: "Smart Home Hub (CO-3 Approved)", quantity: 1, unitPrice: 6500, total: 6500 },
       ],
       subtotal: 54000,
       tax: 4320,
@@ -761,15 +599,7 @@ const DEMO_DATA: AppData = {
       projectId: "proj-2",
       invoiceNumber: "INV-2025-008",
       status: "paid",
-      items: [
-        {
-          id: "ii-5",
-          description: "Project Deposit (20%)",
-          quantity: 1,
-          unitPrice: 41904,
-          total: 41904,
-        },
-      ],
+      items: [{ id: "ii-5", description: "Project Deposit (20%)", quantity: 1, unitPrice: 41904, total: 41904 }],
       subtotal: 41904,
       tax: 0,
       total: 41904,
@@ -782,15 +612,7 @@ const DEMO_DATA: AppData = {
       projectId: "proj-2",
       invoiceNumber: "INV-2025-015",
       status: "overdue",
-      items: [
-        {
-          id: "ii-6",
-          description: "HVAC & Electrical Progress Draw",
-          quantity: 1,
-          unitPrice: 73000,
-          total: 73000,
-        },
-      ],
+      items: [{ id: "ii-6", description: "HVAC & Electrical Progress Draw", quantity: 1, unitPrice: 73000, total: 73000 }],
       subtotal: 73000,
       tax: 5840,
       total: 78840,
@@ -800,78 +622,17 @@ const DEMO_DATA: AppData = {
     },
   ],
   files: [
-    {
-      id: "file-1",
-      projectId: "proj-1",
-      name: "Architectural Plans - Full Set.pdf",
-      type: "pdf",
-      category: "plan",
-      size: "24.8 MB",
-      uploadedBy: "Marcus Rivera",
-      uploadedAt: "2026-01-10T10:00:00Z",
-    },
-    {
-      id: "file-2",
-      projectId: "proj-1",
-      name: "Building Permit - City of Austin.pdf",
-      type: "pdf",
-      category: "permit",
-      size: "2.1 MB",
-      uploadedBy: "Marcus Rivera",
-      uploadedAt: "2026-01-12T10:00:00Z",
-    },
-    {
-      id: "file-3",
-      projectId: "proj-1",
-      name: "Structural Engineering Report.pdf",
-      type: "pdf",
-      category: "document",
-      size: "8.4 MB",
-      uploadedBy: "Marcus Rivera",
-      uploadedAt: "2026-01-18T10:00:00Z",
-    },
-    {
-      id: "file-4",
-      projectId: "proj-1",
-      name: "Foundation Inspection - PASS.pdf",
-      type: "pdf",
-      category: "document",
-      size: "1.2 MB",
-      uploadedBy: "Marcus Rivera",
-      uploadedAt: "2026-02-10T10:00:00Z",
-    },
-    {
-      id: "file-5",
-      projectId: "proj-1",
-      name: "Site Photos - Week 10.jpg",
-      type: "jpg",
-      category: "photo",
-      size: "15.6 MB",
-      uploadedBy: "Marcus Rivera",
-      uploadedAt: "2026-04-10T10:00:00Z",
-    },
-    {
-      id: "file-6",
-      projectId: "proj-2",
-      name: "Office Renovation Plans.pdf",
-      type: "pdf",
-      category: "plan",
-      size: "18.2 MB",
-      uploadedBy: "Marcus Rivera",
-      uploadedAt: "2025-10-20T10:00:00Z",
-    },
-    {
-      id: "file-7",
-      projectId: "proj-2",
-      name: "HVAC Specs & Manual.pdf",
-      type: "pdf",
-      category: "document",
-      size: "5.7 MB",
-      uploadedBy: "Sarah Chen",
-      uploadedAt: "2025-11-25T10:00:00Z",
-    },
+    { id: "file-1", projectId: "proj-1", name: "Architectural Plans - Full Set.pdf", type: "pdf", category: "plan", size: "24.8 MB", uploadedBy: "Marcus Rivera", uploadedAt: "2026-01-10T10:00:00Z" },
+    { id: "file-2", projectId: "proj-1", name: "Building Permit - City of Austin.pdf", type: "pdf", category: "permit", size: "2.1 MB", uploadedBy: "Marcus Rivera", uploadedAt: "2026-01-12T10:00:00Z" },
+    { id: "file-3", projectId: "proj-1", name: "Structural Engineering Report.pdf", type: "pdf", category: "document", size: "8.4 MB", uploadedBy: "Marcus Rivera", uploadedAt: "2026-01-18T10:00:00Z" },
+    { id: "file-4", projectId: "proj-1", name: "Foundation Inspection - PASS.pdf", type: "pdf", category: "document", size: "1.2 MB", uploadedBy: "Marcus Rivera", uploadedAt: "2026-02-10T10:00:00Z" },
+    { id: "file-5", projectId: "proj-1", name: "Site Photos - Week 10.jpg", type: "jpg", category: "photo", size: "15.6 MB", uploadedBy: "Marcus Rivera", uploadedAt: "2026-04-10T10:00:00Z" },
+    { id: "file-6", projectId: "proj-2", name: "Office Renovation Plans.pdf", type: "pdf", category: "plan", size: "18.2 MB", uploadedBy: "Marcus Rivera", uploadedAt: "2025-10-20T10:00:00Z" },
+    { id: "file-7", projectId: "proj-2", name: "HVAC Specs & Manual.pdf", type: "pdf", category: "document", size: "5.7 MB", uploadedBy: "Sarah Chen", uploadedAt: "2025-11-25T10:00:00Z" },
   ],
 };
+
+const DATA_VERSION = "v3";
 
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
@@ -879,9 +640,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<AppData>(DEMO_DATA);
 
   useEffect(() => {
-    AsyncStorage.getItem("buildflow_appdata").then((stored) => {
-      if (stored) {
-        setData(JSON.parse(stored));
+    Promise.all([
+      AsyncStorage.getItem("buildflow_appdata"),
+      AsyncStorage.getItem("buildflow_data_version"),
+    ]).then(([stored, version]) => {
+      if (stored && version === DATA_VERSION) {
+        try {
+          setData(JSON.parse(stored));
+        } catch {
+          setData(DEMO_DATA);
+        }
+      } else {
+        AsyncStorage.removeItem("buildflow_appdata");
+        AsyncStorage.setItem("buildflow_data_version", DATA_VERSION);
       }
     });
   }, []);
@@ -902,20 +673,17 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const getProjectUpdates = useCallback(
-    (projectId: string) =>
-      data.dailyUpdates.filter((u) => u.projectId === projectId),
+    (projectId: string) => data.dailyUpdates.filter((u) => u.projectId === projectId),
     [data.dailyUpdates]
   );
 
   const getProjectSchedule = useCallback(
-    (projectId: string) =>
-      data.scheduleItems.filter((s) => s.projectId === projectId),
+    (projectId: string) => data.scheduleItems.filter((s) => s.projectId === projectId),
     [data.scheduleItems]
   );
 
   const getProjectChangeOrders = useCallback(
-    (projectId: string) =>
-      data.changeOrders.filter((c) => c.projectId === projectId),
+    (projectId: string) => data.changeOrders.filter((c) => c.projectId === projectId),
     [data.changeOrders]
   );
 
@@ -937,10 +705,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const getUserProjects = useCallback(
     (userId: string, role: string) => {
       if (role === "builder") return data.projects.filter((p) => p.builderId === userId);
-      if (role === "contractor")
-        return data.projects.filter((p) => p.contractorIds.includes(userId));
-      if (role === "client")
-        return data.projects.filter((p) => p.clientId === userId);
+      if (role === "contractor") return data.projects.filter((p) => p.contractorIds.includes(userId));
+      if (role === "client") return data.projects.filter((p) => p.clientId === userId);
       return [];
     },
     [data.projects]
@@ -950,9 +716,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     (userId: string, role: string) => {
       const userProjects = getUserProjects(userId, role);
       const projectIds = new Set(userProjects.map((p) => p.id));
-      return data.approvals.filter(
-        (a) => a.status === "pending" && projectIds.has(a.projectId)
-      );
+      return data.approvals.filter((a) => a.status === "pending" && projectIds.has(a.projectId));
     },
     [data.approvals, getUserProjects]
   );
@@ -972,19 +736,33 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const addDailyUpdate = useCallback(
     (update: Omit<DailyUpdate, "id">) => {
-      const newUpdate: DailyUpdate = {
-        ...update,
-        id: `du-${Date.now()}`,
-      };
-      persist({ ...data, dailyUpdates: [...data.dailyUpdates, newUpdate] });
+      const newUpdate: DailyUpdate = { ...update, id: `du-${Date.now()}` };
+      persist({ ...data, dailyUpdates: [newUpdate, ...data.dailyUpdates] });
     },
     [data, persist]
   );
 
   const updateApproval = useCallback(
     (id: string, status: ApprovalStatus) => {
+      const updated = data.approvals.map((a) => (a.id === id ? { ...a, status } : a));
+      persist({ ...data, approvals: updated });
+    },
+    [data, persist]
+  );
+
+  const signApproval = useCallback(
+    (id: string, signData: SignApprovalData) => {
       const updated = data.approvals.map((a) =>
-        a.id === id ? { ...a, status } : a
+        a.id === id
+          ? {
+              ...a,
+              status: "approved" as ApprovalStatus,
+              signedName: signData.signedName,
+              signatureType: signData.signatureType,
+              signedAt: new Date().toISOString(),
+              signatureComment: signData.signatureComment,
+            }
+          : a
       );
       persist({ ...data, approvals: updated });
     },
@@ -993,21 +771,25 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const updateChangeOrder = useCallback(
     (id: string, status: ChangeOrderStatus) => {
-      const updated = data.changeOrders.map((c) =>
-        c.id === id ? { ...c, status } : c
-      );
+      const updated = data.changeOrders.map((c) => (c.id === id ? { ...c, status } : c));
       persist({ ...data, changeOrders: updated });
     },
     [data, persist]
   );
 
   const getTotalUnread = useCallback(
-    (userId: string) => {
-      return data.messages.filter(
-        (m) => !m.isRead && m.senderId !== userId
-      ).length;
-    },
+    (userId: string) => data.messages.filter((m) => !m.isRead && m.senderId !== userId).length,
     [data.messages]
+  );
+
+  const markProjectMessagesRead = useCallback(
+    (projectId: string, userId: string) => {
+      const updated = data.messages.map((m) =>
+        m.projectId === projectId && m.senderId !== userId ? { ...m, isRead: true } : m
+      );
+      persist({ ...data, messages: updated });
+    },
+    [data, persist]
   );
 
   return (
@@ -1027,8 +809,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         addMessage,
         addDailyUpdate,
         updateApproval,
+        signApproval,
         updateChangeOrder,
         getTotalUnread,
+        markProjectMessagesRead,
       }}
     >
       {children}
