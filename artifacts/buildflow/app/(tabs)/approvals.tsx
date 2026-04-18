@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -81,12 +82,12 @@ export default function ApprovalsScreen() {
         contentContainerStyle={styles.filterContent}
       >
         {statusFilters.map((f) => (
-          <View
+          <Pressable
             key={f}
-            onTouchEnd={() => setFilter(f)}
-            style={[
+            onPress={() => setFilter(f)}
+            style={({ pressed }) => [
               styles.filterChip,
-              { backgroundColor: filter === f ? colors.primary : colors.muted },
+              { backgroundColor: filter === f ? colors.primary : colors.muted, opacity: pressed ? 0.8 : 1 },
             ]}
           >
             <Text
@@ -97,7 +98,7 @@ export default function ApprovalsScreen() {
             >
               {f.charAt(0).toUpperCase() + f.slice(1)}
             </Text>
-          </View>
+          </Pressable>
         ))}
       </ScrollView>
 

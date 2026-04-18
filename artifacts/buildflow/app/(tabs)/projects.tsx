@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,7 +21,8 @@ export default function ProjectsScreen() {
   const { user } = useAuth();
   const { getUserProjects } = useAppData();
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<string>("all");
+  const isBuilderOrContractor = user?.role === "builder" || user?.role === "contractor";
+  const [filter, setFilter] = useState<string>(isBuilderOrContractor ? "active" : "all");
 
   if (!user) return null;
 
@@ -83,29 +85,26 @@ export default function ProjectsScreen() {
         contentContainerStyle={styles.filterContent}
       >
         {statusFilters.map((f) => (
-          <View
+          <Pressable
             key={f}
-            onTouchEnd={() => setFilter(f)}
-            style={[
+            onPress={() => setFilter(f)}
+            style={({ pressed }) => [
               styles.filterChip,
               {
-                backgroundColor:
-                  filter === f ? colors.primary : colors.muted,
+                backgroundColor: filter === f ? colors.primary : colors.muted,
+                opacity: pressed ? 0.8 : 1,
               },
             ]}
           >
             <Text
               style={[
                 styles.filterChipText,
-                {
-                  color:
-                    filter === f ? "#fff" : colors.mutedForeground,
-                },
+                { color: filter === f ? "#fff" : colors.mutedForeground },
               ]}
             >
               {f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1).replace("_", " ")}
             </Text>
-          </View>
+          </Pressable>
         ))}
       </ScrollView>
 
