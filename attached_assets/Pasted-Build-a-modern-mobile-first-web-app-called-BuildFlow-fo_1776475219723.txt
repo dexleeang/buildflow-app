@@ -1,0 +1,303 @@
+Build a modern mobile-first web app called “BuildFlow” for the construction industry, inspired by Buildertrend but much simpler, cleaner, and easier to navigate.
+
+TECH STACK:
+- Use React with TypeScript
+- Use Tailwind CSS for styling
+- Use a clean mobile app style UI
+- Use Supabase for auth, database, and storage
+- Use React Router
+- Use shadcn/ui components where useful
+- Make the app responsive for phone and desktop
+- Seed demo data so the app is usable immediately
+
+CORE PRODUCT IDEA:
+This app helps builders, contractors/subcontractors, and clients communicate clearly during construction projects. It must feel simple, organized, and trustworthy. The UX should reduce confusion and make project communication easy.
+
+IMPORTANT ACCOUNT STRUCTURE:
+There are 3 role selections during onboarding:
+1. Client
+2. Builder
+3. Contractor
+
+However, there should only be 2 main dashboard outlooks:
+- Client dashboard
+- Project team dashboard (used by Builder and Contractor, with different permissions)
+
+ONBOARDING FLOW:
+1. Landing / role selection screen
+   - “I’m a Client”
+   - “I’m a Builder”
+   - “I’m a Contractor”
+
+2. Sign up screen after role selection
+   Fields:
+   - full name
+   - email
+   - phone number
+   - username
+   - password
+   - company name (for Builder and Contractor only)
+   - optional invite code / project code
+
+3. After signup/login, route user to the correct dashboard based on role.
+
+AUTH + ROLE LOGIC:
+- Builders can create projects and invite clients + contractors
+- Contractors can access only projects they are assigned to
+- Clients can access only their own project(s)
+- Use role-based permissions throughout the app
+
+DESIGN DIRECTION:
+- Extremely clean and intuitive
+- Minimal clutter
+- Modern SaaS/construction look
+- Strong hierarchy and spacing
+- Easy bottom navigation on mobile
+- Use cards, status pills, clean icons, and clear call-to-actions
+- Make it feel premium and simple, not overloaded
+- Avoid dense admin-table feel unless necessary
+
+MAIN NAVIGATION:
+Use a bottom tab bar for mobile with:
+- Home
+- Messages
+- Projects
+- Approvals
+- Finance
+
+Inside each project, use top tabs or segmented sections:
+- Overview
+- Quote
+- Schedule
+- Daily Updates
+- Change Orders
+- Files
+- Invoices
+
+DASHBOARD REQUIREMENTS:
+
+CLIENT DASHBOARD:
+Show:
+- project name
+- current stage / progress
+- latest update
+- upcoming schedule milestones
+- pending approvals
+- recent messages
+- unpaid invoices
+- recent photos
+
+PROJECT TEAM DASHBOARD (Builder / Contractor):
+Show:
+- active projects
+- today’s tasks
+- pending approvals
+- latest daily logs
+- upcoming schedule items
+- open change orders
+- invoice/payment summary
+- quick action buttons
+
+PERMISSION DIFFERENCES:
+BUILDER:
+- full control over projects
+- can create quotes, schedules, updates, invoices, and change orders
+- can invite users
+- can approve internal contractor items if needed
+
+CONTRACTOR:
+- can view assigned project details
+- can post daily updates
+- can upload photos/files
+- can view assigned tasks and schedules
+- can submit change/addition requests
+- cannot access owner-level business settings
+
+CLIENT:
+- can view progress, schedules, files, messages, invoices
+- can approve/reject quotes and change orders
+- can request clarification through messages
+- cannot edit project internals
+
+FEATURES TO BUILD:
+
+1. HOME
+- role-specific dashboard
+- cards for pending actions
+- recent activity feed
+- project status summaries
+
+2. MESSAGES
+- project-based messaging threads
+- ability to message builder from client side
+- builder can message client and contractor
+- contractor can message builder
+- simple chat UI with attachments
+- unread badges
+- filter by project
+
+3. PROJECTS
+Project list with cards:
+- project name
+- address
+- stage
+- completion %
+- users assigned
+- status badge
+
+Project detail page:
+- Overview
+- Quote
+- Schedule
+- Daily Updates
+- Change Orders
+- Files
+- Invoices
+
+4. QUOTE / INITIAL ESTIMATE
+- builder creates an initial quote
+- line items, subtotal, tax, total
+- client can approve, reject, or request revision
+- quote status badge: Draft / Sent / Approved / Rejected / Revised
+
+5. APPROVALS
+Unified approvals center for:
+- initial quote approvals
+- change order approvals
+- add-on approvals
+- file/signoff approvals if needed
+Each approval should include:
+- title
+- project
+- submitted by
+- price impact
+- schedule impact
+- date submitted
+- status
+- approve / reject / comment actions
+
+6. DAILY UPDATES
+- builder and contractor can post daily updates
+- text updates
+- progress photos
+- weather/site notes
+- blockers/issues
+- date and author stamp
+- client can view and comment but not edit
+- beautiful timeline layout
+
+7. CALENDAR / SCHEDULE
+- project milestone calendar
+- builder can create and edit schedule items
+- contractor can see assigned schedule items
+- client sees high-level milestones only
+- statuses: upcoming / in progress / delayed / completed
+- calendar + list view
+
+8. CHANGE ORDERS / ADD TO PROJECT
+- contractor or builder can submit a change request
+- fields:
+  - title
+  - description
+  - cost impact
+  - time impact
+  - attachments
+- client can approve or reject
+- approved changes should update the project financial summary
+- status flow:
+  Draft → Submitted → Approved / Rejected → Added to invoice
+
+9. INVOICES / FINANCE
+- invoice list by project
+- statuses: draft / sent / paid / overdue / partial
+- invoice detail page
+- invoices can be generated from approved quote and approved changes
+- financial summary cards:
+  - original quote
+  - approved additions
+  - total invoiced
+  - paid to date
+  - outstanding balance
+- client can view and mark intent to pay
+- use mock payment flow for now
+
+10. FILES
+- upload documents, images, permits, plans
+- role-based visibility
+- filter by category
+- preview file cards
+
+11. NOTIFICATIONS
+- approval requested
+- schedule updated
+- invoice sent
+- new message
+- daily update posted
+- change order status changed
+
+DATABASE MODELS:
+Create sensible Supabase schemas/tables for:
+- users
+- profiles
+- roles
+- projects
+- project_members
+- messages
+- message_threads
+- quotes
+- quote_items
+- approvals
+- daily_updates
+- daily_update_photos
+- schedules
+- change_orders
+- invoices
+- invoice_items
+- files
+- notifications
+
+UX DETAILS:
+- Add status chips and filters everywhere
+- Add search on projects and messages
+- Add empty states
+- Add loading skeletons
+- Add modal forms for creating quotes, updates, invoices, and changes
+- Use realistic seeded demo data with:
+  - 1 builder account
+  - 1 contractor account
+  - 1 client account
+  - 2 demo projects
+  - demo messages
+  - demo approvals
+  - demo invoices
+  - demo schedule items
+  - demo daily updates
+
+IMPORTANT PRODUCT GOAL:
+This app must communicate the same core ideas as Buildertrend:
+- transparency
+- project organization
+- client communication
+- contractor coordination
+- approvals
+- invoicing
+- live updates
+
+But it must be MUCH simpler to navigate and more elegant.
+
+DELIVERABLES:
+- Full frontend UI
+- Supabase integration scaffolding
+- Demo auth flow
+- Role-based routing
+- Seeded demo content
+- Polished reusable components
+- Clean folder structure
+- README with setup instructions
+
+Also create:
+- a polished login page
+- a role selection page
+- separate client and project-team dashboard layouts
+- a mobile-first app shell
+- a nice design system with reusable cards, badges, tabs, and forms

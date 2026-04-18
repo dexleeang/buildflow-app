@@ -25,3 +25,40 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+
+## Artifacts
+
+### BuildFlow (artifacts/buildflow)
+- **Type**: Expo mobile app
+- **Preview Path**: `/`
+- **Description**: Construction project management app for builders, contractors, and clients
+
+#### Architecture
+- **Auth**: `context/AuthContext.tsx` — role-based auth with AsyncStorage persistence
+- **Data**: `context/AppDataContext.tsx` — demo data for projects, messages, approvals, invoices, etc.
+- **Navigation**: Expo Router file-based routing
+  - `app/onboarding/index.tsx` — role selection landing screen
+  - `app/onboarding/signup.tsx` — sign up form
+  - `app/onboarding/login.tsx` — login form
+  - `app/(tabs)/index.tsx` — home dashboard
+  - `app/(tabs)/messages.tsx` — project messages list
+  - `app/(tabs)/projects.tsx` — projects list
+  - `app/(tabs)/approvals.tsx` — approvals center
+  - `app/(tabs)/finance.tsx` — invoices & finance
+  - `app/project/[id]/index.tsx` — project detail (7 tabs)
+  - `app/project/[id]/messages.tsx` — project team chat
+
+#### Roles
+- **Builder**: Full project management, quotes, invoices, change orders
+- **Contractor**: View assigned projects, post daily updates, submit change requests  
+- **Client**: View progress, approve/reject quotes and changes, pay invoices
+
+#### Demo Data
+- 2 demo projects (Riverside Modern Home + Downtown Office Renovation)
+- 6 demo messages across projects
+- 3 pending approvals
+- 4 daily updates
+- Full schedule timelines
+- Multiple invoices (paid, sent, overdue)
+- Change orders (submitted, approved)
+- Files catalog
