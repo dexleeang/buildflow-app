@@ -16,6 +16,8 @@ const CATEGORY_ICONS: Record<UpdateCategory, string> = {
   foundation: "layers-outline",
 };
 
+// ─── Small thumb (used in chat / pinned photos) ────────────────────────────────
+
 interface PhotoThumbProps {
   photo: UpdatePhoto;
   size?: number;
@@ -24,15 +26,14 @@ interface PhotoThumbProps {
 
 export function PhotoThumb({ photo, size = 80, onPress }: PhotoThumbProps) {
   const icon = photo.category ? CATEGORY_ICONS[photo.category] ?? "camera-outline" : "camera-outline";
-
   return (
     <Pressable
-      style={[styles.thumb, { width: size, height: size, backgroundColor: `${photo.color}25`, borderColor: `${photo.color}50` }]}
+      style={[thumbS.wrap, { width: size, height: size, backgroundColor: `${photo.color}30`, borderColor: `${photo.color}60` }]}
       onPress={onPress}
     >
-      <Ionicons name={icon as any} size={size * 0.28} color={photo.color} />
+      <Ionicons name={icon as any} size={size * 0.32} color={photo.color} />
       {photo.label && (
-        <Text style={[styles.thumbLabel, { color: photo.color, fontSize: size < 70 ? 8 : 9 }]} numberOfLines={2}>
+        <Text style={[thumbS.label, { color: photo.color, fontSize: size < 70 ? 8 : 9 }]} numberOfLines={2}>
           {photo.label}
         </Text>
       )}
@@ -40,71 +41,124 @@ export function PhotoThumb({ photo, size = 80, onPress }: PhotoThumbProps) {
   );
 }
 
-export function PhotoGrid({ photos, onPhotoPress }: { photos: UpdatePhoto[]; onPhotoPress?: (photo: UpdatePhoto, idx: number) => void }) {
-  if (photos.length === 0) return null;
+const thumbS = StyleSheet.create({
+  wrap: { borderRadius: 10, borderWidth: 1, alignItems: "center", justifyContent: "center", padding: 4, gap: 3 },
+  label: { fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 11 },
+});
 
+// ─── Single large photo block ────────────────────────────────────────────────
+
+function PhotoBlock({ photo, height, borderRadius }: { photo: UpdatePhoto; height: number; borderRadius?: number }) {
+  const icon = photo.category ? CATEGORY_ICONS[photo.category] ?? "camera-outline" : "camera-outline";
   return (
-    <View style={styles.grid}>
-      {photos.slice(0, 4).map((photo, idx) => (
-        <Pressable
-          key={photo.id}
-          style={[styles.gridItem, { backgroundColor: `${photo.color}20`, borderColor: `${photo.color}40` }]}
-          onPress={() => onPhotoPress?.(photo, idx)}
-        >
-          <Ionicons
-            name={(photo.category ? CATEGORY_ICONS[photo.category] : "camera-outline") as any}
-            size={22}
-            color={photo.color}
-          />
-          {idx === 3 && photos.length > 4 && (
-            <View style={styles.moreOverlay}>
-              <Text style={styles.moreText}>+{photos.length - 4}</Text>
-            </View>
-          )}
-        </Pressable>
-      ))}
+    <View style={[blockS.block, { height, backgroundColor: `${photo.color}28`, borderColor: `${photo.color}50`, borderRadius: borderRadius ?? 10 }]}>
+      <Ionicons name={icon as any} size={36} color={`${photo.color}cc`} />
+      {photo.label && (
+        <Text style={[blockS.label, { color: `${photo.color}cc` }]} numberOfLines={1}>{photo.label}</Text>
+      )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  thumb: {
-    borderRadius: 10,
+const blockS = StyleSheet.create({
+  block: {
+    flex: 1,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: 4,
-    gap: 3,
+    gap: 8,
+    overflow: "hidden",
   },
-  thumbLabel: {
-    fontFamily: "Inter_400Regular",
-    textAlign: "center",
-    lineHeight: 11,
-  },
-  grid: {
-    flexDirection: "row",
-    gap: 6,
-    flexWrap: "wrap",
-  },
-  gridItem: {
-    width: 72,
-    height: 72,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  label: { fontSize: 11, fontFamily: "Inter_500Medium", textAlign: "center", paddingHorizontal: 8 },
+});
+
+// ─── Large photo grid (the main feed component) ──────────────────────────────
+//
+//  1 photo  → full width, 200px tall
+//  2 photos → side by side, 150px tall
+//  3 photos → row of 2 + one full-width below
+//  4 photos → 2×2 grid
+
+export function LargePhotoGrid({
+  photos,
+  onPhotoPress,
+}: {
+  photos: UpdatePhoto[];
+  onPhotoPress?: (photo: UpdatePhoto, idx: number) => void;
+}) {
+  const visible = photos.slice(0, 4);
+  const extra = photos.length - 4;
+
+  if (visible.length === 0) return null;
+
+  if (visible.length === 1) {
+    return (
+      <View style={gridS.root}>
+        <PhotoBlock photo={visible[0]} height={200} borderRadius={12} />
+      </View>
+    );
+  }
+
+  if (visible.length === 2) {
+    return (
+      <View style={[gridS.root, gridS.row]}>
+        <PhotoBlock photo={visible[0]} height={150} borderRadius={10} />
+        <PhotoBlock photo={visible[1]} height={150} borderRadius={10} />
+      </View>
+    );
+  }
+
+  if (visible.length === 3) {
+    return (
+      <View style={[gridS.root, { gap: 4 }]}>
+        <View style={gridS.row}>
+          <PhotoBlock photo={visible[0]} height={140} borderRadius={10} />
+          <PhotoBlock photo={visible[1]} height={140} borderRadius={10} />
+        </View>
+        <PhotoBlock photo={visible[2]} height={130} borderRadius={10} />
+      </View>
+    );
+  }
+
+  // 4 photos (2×2)
+  return (
+    <View style={[gridS.root, { gap: 4 }]}>
+      <View style={gridS.row}>
+        <PhotoBlock photo={visible[0]} height={130} borderRadius={10} />
+        <PhotoBlock photo={visible[1]} height={130} borderRadius={10} />
+      </View>
+      <View style={gridS.row}>
+        <View style={{ flex: 1, position: "relative" }}>
+          <PhotoBlock photo={visible[2]} height={130} borderRadius={10} />
+        </View>
+        <View style={{ flex: 1, position: "relative" }}>
+          <PhotoBlock photo={visible[3]} height={130} borderRadius={10} />
+          {extra > 0 && (
+            <View style={gridS.moreOverlay}>
+              <Text style={gridS.moreText}>+{extra}</Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const gridS = StyleSheet.create({
+  root: { gap: 4, borderRadius: 12, overflow: "hidden" },
+  row: { flexDirection: "row", gap: 4 },
   moreOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: "rgba(0,0,0,0.52)",
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
   },
-  moreText: {
-    color: "#fff",
-    fontSize: 15,
-    fontFamily: "Inter_700Bold",
-    fontWeight: "700",
-  },
+  moreText: { color: "#fff", fontSize: 18, fontFamily: "Inter_700Bold", fontWeight: "700" },
 });
+
+// ─── Keep old PhotoGrid export as alias so other screens don't break ──────────
+
+export function PhotoGrid({ photos, onPhotoPress }: { photos: UpdatePhoto[]; onPhotoPress?: (photo: UpdatePhoto, idx: number) => void }) {
+  return <LargePhotoGrid photos={photos} onPhotoPress={onPhotoPress} />;
+}

@@ -14,9 +14,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
-import { useAppData, type DailyUpdate, type UpdateCategory } from "@/context/AppDataContext";
+import { useAppData, type DailyUpdate, type UpdateCategory, type Message } from "@/context/AppDataContext";
 import { StatusBadge } from "@/components/StatusBadge";
-import { PhotoGrid } from "@/components/UpdatePhotoCard";
+import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
 
 const UPDATE_CATEGORIES: { key: UpdateCategory; label: string; icon: string; color: string }[] = [
   { key: "framing", label: "Framing", icon: "construct-outline", color: "#b45309" },
@@ -40,6 +40,159 @@ const TABS = [
   { key: "invoices", label: "Invoices" },
   { key: "quote", label: "Quote" },
 ];
+
+// ─── Standalone UpdateCard — completely fresh component ───────────────────────
+
+function UpdateCard({
+  update,
+  replyCount,
+  projectId,
+  colors,
+}: {
+  update: DailyUpdate;
+  replyCount: number;
+  projectId: string;
+  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
+}) {
+  const cat = UPDATE_CATEGORIES.find((c) => c.key === update.category) ?? UPDATE_CATEGORIES[UPDATE_CATEGORIES.length - 1];
+  const avatarColor = update.authorRole === "builder" ? "#1e3a5f" : update.authorRole === "contractor" ? "#0ea5e9" : "#f97316";
+  const initials = update.authorName.split(" ").map((n) => n[0]).join("").slice(0, 2);
+  const formatDate = (d: string) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const roleCap = update.authorRole.charAt(0).toUpperCase() + update.authorRole.slice(1);
+  const metaLine = [roleCap, formatDate(update.date), update.weather].filter(Boolean).join(" · ");
+
+  return (
+    <View style={[ucS.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      {/* ── Category banner ── */}
+      <View style={[ucS.catBanner, { backgroundColor: `${cat.color}18` }]}>
+        <Ionicons name={cat.icon as any} size={12} color={cat.color} />
+        <Text style={[ucS.catLabel, { color: cat.color }]}>{cat.label}</Text>
+        {update.isOfficialUpdate && (
+          <View style={[ucS.officialChip, { backgroundColor: `${cat.color}22` }]}>
+            <Ionicons name="shield-checkmark" size={10} color={cat.color} />
+            <Text style={[ucS.officialText, { color: cat.color }]}>Builder Update</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={ucS.body}>
+        {/* ── Author row ── */}
+        <View style={ucS.authorRow}>
+          <View style={[ucS.avatar, { backgroundColor: avatarColor }]}>
+            <Text style={ucS.avatarText}>{initials}</Text>
+          </View>
+          <View style={ucS.authorInfo}>
+            <Text style={[ucS.authorName, { color: colors.foreground }]}>{update.authorName}</Text>
+            <Text style={[ucS.authorMeta, { color: colors.mutedForeground }]}>{metaLine}</Text>
+          </View>
+        </View>
+
+        {/* ── Photos — PRIMARY content ── */}
+        {update.photos.length > 0 ? (
+          <View style={ucS.photoWrap}>
+            <LargePhotoGrid photos={update.photos} />
+          </View>
+        ) : (
+          <View style={[ucS.noPhoto, { backgroundColor: colors.muted }]}>
+            <Ionicons name="camera-outline" size={22} color={colors.mutedForeground} />
+            <Text style={[ucS.noPhotoText, { color: colors.mutedForeground }]}>No photos</Text>
+          </View>
+        )}
+
+        {/* ── Caption — 2 lines max ── */}
+        {!!update.content && (
+          <Text style={[ucS.caption, { color: colors.mutedForeground }]} numberOfLines={2}>
+            {update.content}
+          </Text>
+        )}
+
+        {/* ── Blocker warning ── */}
+        {update.blockers && update.blockers !== "None" && (
+          <View style={ucS.blocker}>
+            <Ionicons name="warning-outline" size={12} color="#ef4444" />
+            <Text style={ucS.blockerText} numberOfLines={2}>{update.blockers}</Text>
+          </View>
+        )}
+
+        {/* ── Reply in Chat ── */}
+        <Pressable
+          style={({ pressed }) => [ucS.replyBtn, { borderColor: colors.border, opacity: pressed ? 0.7 : 1 }]}
+          onPress={() => router.push(`/project/${projectId}/update-thread?updateId=${update.id}` as any)}
+        >
+          <Ionicons name="chatbubble-outline" size={13} color={colors.mutedForeground} />
+          <Text style={[ucS.replyText, { color: colors.mutedForeground }]}>
+            {replyCount > 0 ? `Reply in Chat · ${replyCount} ${replyCount === 1 ? "reply" : "replies"}` : "Reply in Chat"}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const ucS = StyleSheet.create({
+  card: {
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    marginBottom: 16,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  catBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  catLabel: { fontSize: 11, fontWeight: "600", fontFamily: "Inter_600SemiBold", flex: 1 },
+  officialChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  officialText: { fontSize: 10, fontFamily: "Inter_600SemiBold", fontWeight: "600" },
+  body: { padding: 12, gap: 10 },
+  authorRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  avatar: {
+    width: 34, height: 34, borderRadius: 17,
+    alignItems: "center", justifyContent: "center",
+  },
+  avatarText: { color: "#fff", fontSize: 11, fontWeight: "700", fontFamily: "Inter_700Bold" },
+  authorInfo: { flex: 1 },
+  authorName: { fontSize: 14, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
+  authorMeta: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
+  photoWrap: { borderRadius: 12, overflow: "hidden" },
+  noPhoto: {
+    height: 80, borderRadius: 12,
+    alignItems: "center", justifyContent: "center",
+    gap: 6, flexDirection: "row",
+  },
+  noPhotoText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  caption: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 19 },
+  blocker: {
+    flexDirection: "row", alignItems: "flex-start", gap: 6,
+    backgroundColor: "#fee2e2", borderRadius: 8, padding: 8,
+  },
+  blockerText: { flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: "#dc2626", lineHeight: 17 },
+  replyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  replyText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+});
 
 export default function ProjectDetailScreen() {
   const colors = useColors();
@@ -331,91 +484,22 @@ export default function ProjectDetailScreen() {
     </ScrollView>
   );
 
-  const getCategoryMeta = (category?: UpdateCategory) =>
-    UPDATE_CATEGORIES.find((c) => c.key === category) ?? UPDATE_CATEGORIES[UPDATE_CATEGORIES.length - 1];
-
   const renderUpdates = () => (
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[styles.tabContent, { paddingBottom: canPostUpdates ? 90 : 16 }]} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.tabContent, { paddingBottom: canPostUpdates ? 100 : 24 }]}
+        showsVerticalScrollIndicator={false}
+      >
         {updates.map((update) => {
-          const cat = getCategoryMeta(update.category);
-          const avatarColor =
-            update.authorRole === "builder" ? "#1e3a5f" : update.authorRole === "contractor" ? "#0ea5e9" : "#f97316";
-          const initials = update.authorName.split(" ").map((n) => n[0]).join("").slice(0, 2);
           const replyCount = messages.filter((m) => m.threadId === `update-${update.id}`).length;
-
           return (
-            <View
+            <UpdateCard
               key={update.id}
-              style={[styles.updateCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-            >
-              {/* Category banner */}
-              <View style={[styles.updateCatBanner, { backgroundColor: `${cat.color}18` }]}>
-                <Ionicons name={cat.icon as any} size={13} color={cat.color} />
-                <Text style={[styles.updateCatLabel, { color: cat.color }]}>{cat.label}</Text>
-                {update.isOfficialUpdate && (
-                  <View style={[styles.officialBadge, { backgroundColor: `${cat.color}25` }]}>
-                    <Ionicons name="shield-checkmark" size={10} color={cat.color} />
-                    <Text style={[styles.officialText, { color: cat.color }]}>Builder Update</Text>
-                  </View>
-                )}
-              </View>
-
-              <View style={styles.updateBody}>
-                {/* Author row */}
-                <View style={styles.updateHeader}>
-                  <View style={[styles.updateAvatar, { backgroundColor: avatarColor }]}>
-                    <Text style={styles.updateAvatarText}>{initials}</Text>
-                  </View>
-                  <View style={styles.updateInfo}>
-                    <Text style={[styles.updateAuthor, { color: colors.foreground }]}>{update.authorName}</Text>
-                    <Text style={[styles.updateRoleDate, { color: colors.mutedForeground }]}>
-                      {update.authorRole.charAt(0).toUpperCase() + update.authorRole.slice(1)} · {formatDate(update.date)}
-                      {update.weather ? ` · ${update.weather}` : ""}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Photos — primary content */}
-                {update.photos.length > 0 && (
-                  <View style={styles.updatePhotosRow}>
-                    <PhotoGrid photos={update.photos} />
-                  </View>
-                )}
-
-                {update.photos.length === 0 && (
-                  <View style={[styles.noPhotoPlaceholder, { backgroundColor: colors.muted }]}>
-                    <Ionicons name="camera-outline" size={24} color={colors.mutedForeground} />
-                    <Text style={[styles.noPhotoText, { color: colors.mutedForeground }]}>No photos attached</Text>
-                  </View>
-                )}
-
-                {/* Caption — short optional text, greyed */}
-                {update.content ? (
-                  <Text style={[styles.updateCaption, { color: colors.mutedForeground }]} numberOfLines={2}>
-                    {update.content}
-                  </Text>
-                ) : null}
-
-                {update.blockers && update.blockers !== "None" && (
-                  <View style={[styles.blockerBox, { backgroundColor: "#fee2e2", borderColor: "#fca5a5" }]}>
-                    <Ionicons name="warning-outline" size={13} color="#ef4444" />
-                    <Text style={[styles.blockerText, { color: "#dc2626" }]}>{update.blockers}</Text>
-                  </View>
-                )}
-
-                {/* Reply in Chat button */}
-                <Pressable
-                  style={({ pressed }) => [styles.replyBtn, { borderColor: colors.border, opacity: pressed ? 0.75 : 1 }]}
-                  onPress={() => router.push(`/project/${project.id}/update-thread?updateId=${update.id}` as any)}
-                >
-                  <Ionicons name="chatbubble-outline" size={14} color={colors.mutedForeground} />
-                  <Text style={[styles.replyBtnText, { color: colors.mutedForeground }]}>
-                    {replyCount > 0 ? `${replyCount} ${replyCount === 1 ? "reply" : "replies"}` : "Reply in Chat"}
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
+              update={update}
+              replyCount={replyCount}
+              projectId={project.id}
+              colors={colors}
+            />
           );
         })}
 
@@ -432,7 +516,7 @@ export default function ProjectDetailScreen() {
         )}
       </ScrollView>
 
-      {/* FAB for builders and contractors */}
+      {/* FAB — builders and contractors only */}
       {canPostUpdates && (
         <Pressable
           style={({ pressed }) => [styles.fab, { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 }]}
