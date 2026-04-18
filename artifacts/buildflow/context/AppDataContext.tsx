@@ -30,6 +30,7 @@ export interface UpdatePhoto {
   label?: string;
   color: string;
   category?: UpdateCategory;
+  uri?: string;
 }
 
 export interface MessageAttachment {

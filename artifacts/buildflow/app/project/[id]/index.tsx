@@ -1,7 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
 import {
+  Alert,
+  Image,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -217,6 +221,9 @@ export default function ProjectDetailScreen() {
   const [newUpdateTitle, setNewUpdateTitle] = useState("");
   const [newUpdateContent, setNewUpdateContent] = useState("");
   const [newUpdateCategory, setNewUpdateCategory] = useState<UpdateCategory>("general");
+  const [newUpdatePhotos, setNewUpdatePhotos] = useState<Array<{ id: string; uri: string }>>([]);
+  const [showPhotoActionSheet, setShowPhotoActionSheet] = useState(false);
+  const [activePhotoSlot, setActivePhotoSlot] = useState<number | null>(null);
 
   const project = getProjectById(id ?? "");
 
@@ -260,6 +267,70 @@ export default function ProjectDetailScreen() {
     in_progress: colors.primary,
     upcoming: colors.mutedForeground,
     delayed: "#ef4444",
+  };
+
+  const openPhotoSlot = (slotIdx: number) => {
+    setActivePhotoSlot(slotIdx);
+    setShowPhotoActionSheet(true);
+  };
+
+  const placePhoto = (uri: string) => {
+    if (activePhotoSlot === null) return;
+    setNewUpdatePhotos((prev) => {
+      const next = [...prev];
+      next[activePhotoSlot] = { id: `photo-${Date.now()}-${activePhotoSlot}`, uri };
+      return next;
+    });
+  };
+
+  const handleTakePhoto = async () => {
+    setShowPhotoActionSheet(false);
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status === "denied") {
+      Alert.alert(
+        "Camera Access Required",
+        "Camera access is required to take photos. Go to your device Settings > BuildFlow > Camera to enable it.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+    if (status !== "granted") return;
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      placePhoto(result.assets[0].uri);
+    }
+  };
+
+  const handleChooseLibrary = async () => {
+    setShowPhotoActionSheet(false);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status === "denied") {
+      Alert.alert(
+        "Photo Library Access Required",
+        "Photo Library access is required to upload photos. Go to your device Settings > BuildFlow > Photos to enable it.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+    if (status !== "granted") return;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.8,
+    });
+    if (!result.canceled && result.assets[0]) {
+      placePhoto(result.assets[0].uri);
+    }
   };
 
   const renderOverview = () => (
@@ -1038,6 +1109,35 @@ export default function ProjectDetailScreen() {
                 ))}
               </ScrollView>
 
+              {/* ── Photo slots ── */}
+              <Text style={[styles.createCatLabel, { color: colors.mutedForeground, marginTop: 4 }]}>PHOTOS</Text>
+              <View style={styles.photoSlotsGrid}>
+                {[0, 1, 2, 3].map((slotIdx) => {
+                  const photo = newUpdatePhotos[slotIdx];
+                  return (
+                    <Pressable
+                      key={slotIdx}
+                      style={({ pressed }) => [
+                        styles.photoSlot,
+                        { borderColor: photo ? "transparent" : colors.border, backgroundColor: colors.muted, opacity: pressed ? 0.8 : 1 },
+                      ]}
+                      onPress={() => openPhotoSlot(slotIdx)}
+                    >
+                      {photo ? (
+                        <Image source={{ uri: photo.uri }} style={styles.photoSlotImg} />
+                      ) : (
+                        <>
+                          <Ionicons name="add" size={24} color={colors.mutedForeground} />
+                          <Text style={[styles.photoSlotLabel, { color: colors.mutedForeground }]}>
+                            {slotIdx === 0 ? "Add Photo" : ""}
+                          </Text>
+                        </>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+
               <Pressable
                 style={({ pressed }) => [
                   styles.createSubmitBtn,
@@ -1045,6 +1145,7 @@ export default function ProjectDetailScreen() {
                 ]}
                 onPress={() => {
                   if (!newUpdateContent.trim()) return;
+                  const catColor = UPDATE_CATEGORIES.find((c) => c.key === newUpdateCategory)?.color ?? "#475569";
                   addDailyUpdate({
                     projectId: project.id,
                     authorId: user.id,
@@ -1055,11 +1156,19 @@ export default function ProjectDetailScreen() {
                     content: newUpdateContent.trim(),
                     category: newUpdateCategory,
                     isOfficialUpdate: user.role === "builder",
-                    photos: [],
+                    photos: newUpdatePhotos
+                      .filter(Boolean)
+                      .map((p) => ({
+                        id: p.id,
+                        color: catColor,
+                        category: newUpdateCategory,
+                        uri: p.uri,
+                      })),
                   });
                   setNewUpdateTitle("");
                   setNewUpdateContent("");
                   setNewUpdateCategory("general");
+                  setNewUpdatePhotos([]);
                   setShowCreateUpdate(false);
                 }}
               >
@@ -1071,6 +1180,40 @@ export default function ProjectDetailScreen() {
             </ScrollView>
           </View>
         </View>
+      </Modal>
+
+      {/* ── Photo action sheet ── */}
+      <Modal
+        visible={showPhotoActionSheet}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowPhotoActionSheet(false)}
+      >
+        <Pressable style={styles.actionSheetOverlay} onPress={() => setShowPhotoActionSheet(false)}>
+          <View style={[styles.actionSheet, { backgroundColor: colors.navBackground }]}>
+            <View style={styles.modalHandle} />
+            <Pressable
+              style={[styles.actionSheetBtn, { borderBottomColor: colors.border }]}
+              onPress={handleTakePhoto}
+            >
+              <Ionicons name="camera" size={20} color={colors.foreground} />
+              <Text style={[styles.actionSheetBtnText, { color: colors.foreground }]}>Take a Photo</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.actionSheetBtn, { borderBottomColor: colors.border }]}
+              onPress={handleChooseLibrary}
+            >
+              <Ionicons name="images" size={20} color={colors.foreground} />
+              <Text style={[styles.actionSheetBtnText, { color: colors.foreground }]}>Choose from Library</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.actionSheetCancel, { borderTopColor: colors.border }]}
+              onPress={() => setShowPhotoActionSheet(false)}
+            >
+              <Text style={[styles.actionSheetCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
+            </Pressable>
+          </View>
+        </Pressable>
       </Modal>
     </View>
   );
@@ -1426,6 +1569,71 @@ const styles = StyleSheet.create({
     marginHorizontal: 16, paddingVertical: 14, borderRadius: 12, alignItems: "center", justifyContent: "center",
   },
   createSubmitText: { fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold" },
+
+  // Photo slots
+  photoSlotsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 16,
+  },
+  photoSlot: {
+    width: "47%",
+    aspectRatio: 4 / 3,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    overflow: "hidden",
+  },
+  photoSlotImg: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 10,
+  },
+  photoSlotLabel: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+  },
+
+  // Action sheet
+  actionSheetOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+  },
+  actionSheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 32,
+  },
+  actionSheetBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  actionSheetBtnText: {
+    fontSize: 16,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
+  },
+  actionSheetCancel: {
+    alignItems: "center",
+    paddingVertical: 18,
+    marginTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  actionSheetCancelText: {
+    fontSize: 15,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
+  },
 
   // Change orders
   changeCard: {

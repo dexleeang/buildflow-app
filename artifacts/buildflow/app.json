@@ -14,9 +14,15 @@
       "backgroundColor": "#0f172a"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "BuildFlow needs camera access to capture and upload project site photos",
+        "NSPhotoLibraryUsageDescription": "BuildFlow needs photo library access to upload project site photos"
+      }
     },
-    "android": {},
+    "android": {
+      "permissions": ["android.permission.CAMERA", "android.permission.READ_EXTERNAL_STORAGE"]
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
@@ -28,7 +34,14 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BuildFlow needs photo library access to upload project site photos",
+          "cameraPermission": "BuildFlow needs camera access to capture and upload project site photos"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

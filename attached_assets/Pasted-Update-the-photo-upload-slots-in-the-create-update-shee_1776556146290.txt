@@ -1,0 +1,37 @@
+Update the photo upload slots in the create-update sheet to support both camera capture and camera roll selection, with proper permission handling:
+When a user taps an active photo slot, show a small action sheet (bottom drawer) with two options:
+
+📷 "Take a Photo" — opens the device camera directly
+🖼️ "Choose from Library" — opens the camera roll / photo library
+"Cancel" option at the bottom to dismiss
+
+Camera permission handling:
+Before opening the camera, check if camera permission has been granted:
+
+If not yet asked: trigger the system permission request dialog — "BuildFlow would like to access your camera to upload project photos" with Allow / Don't Allow
+If previously denied: do not attempt to open the camera. Instead show an in-app alert: "Camera access is required to take photos. Go to your device Settings > BuildFlow > Camera to enable it." with a "Open Settings" button that deep-links to the app's system settings page, and a "Cancel" button
+If granted: open the camera immediately with no extra steps
+
+Camera roll / library permission handling:
+Before opening the photo library, check if photo library permission has been granted:
+
+If not yet asked: trigger the system permission request — "BuildFlow would like to access your photo library to upload project photos" with Allow / Don't Allow
+If previously denied: show the same in-app alert pattern as above but referencing "Photo Library" instead of "Camera", with an "Open Settings" deep-link
+If granted: open the library immediately
+
+Use expo-image-picker for both camera and library access — it handles both iOS and Android permission flows natively. Specifically:
+
+Use ImagePicker.requestCameraPermissionsAsync() before camera access
+Use ImagePicker.requestMediaLibraryPermissionsAsync() before library access
+Use ImagePicker.launchCameraAsync() to open camera with allowsEditing: true and aspect: [4, 3] and quality: 0.8
+Use ImagePicker.launchImageLibraryAsync() for library with the same options
+On successful selection, populate the photo slot with the returned local URI as the thumbnail — replace the dashed placeholder with the actual photo preview
+If the user cancels out of the camera or library without selecting, return to the create-update sheet with no changes
+
+In app.json add the following permission strings so the OS displays them correctly:
+
+iOS: "NSCameraUsageDescription": "BuildFlow needs camera access to capture and upload project site photos"
+iOS: "NSPhotoLibraryUsageDescription": "BuildFlow needs photo library access to upload project site photos"
+Android: "READ_EXTERNAL_STORAGE" and "CAMERA" permissions in the expo plugins block
+
+Do not change anything else — the slot logic, photo grid display, category picker, caption field, and Post button behavior all stay exactly as they are.

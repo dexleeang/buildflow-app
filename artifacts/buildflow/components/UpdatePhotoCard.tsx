@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import type { UpdatePhoto, UpdateCategory } from "@/context/AppDataContext";
 
 // ─── Small thumb (used in chat / pinned photos) ────────────────────────────────
@@ -33,19 +33,22 @@ const thumbS = StyleSheet.create({
   label: { fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 11 },
 });
 
-// ─── Single large photo block — plain solid colour, no icon/text ─────────────
+// ─── Single large photo block — real image if uri, else solid colour swatch ──
 
 function PhotoBlock({ photo, height, borderRadius }: { photo: UpdatePhoto; height: number; borderRadius?: number }) {
+  const r = borderRadius ?? 10;
+  if (photo.uri) {
+    return (
+      <Image
+        source={{ uri: photo.uri }}
+        style={[blockS.block, { height, borderRadius: r }]}
+        resizeMode="cover"
+      />
+    );
+  }
   return (
     <View
-      style={[
-        blockS.block,
-        {
-          height,
-          backgroundColor: `${photo.color}38`,
-          borderRadius: borderRadius ?? 10,
-        },
-      ]}
+      style={[blockS.block, { height, backgroundColor: `${photo.color}38`, borderRadius: r }]}
     />
   );
 }
