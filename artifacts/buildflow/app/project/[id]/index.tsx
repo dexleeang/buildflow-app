@@ -60,8 +60,6 @@ export default function ProjectDetailScreen() {
   } = useAppData();
 
   const [activeTab, setActiveTab] = useState("overview");
-  const [newUpdateText, setNewUpdateText] = useState("");
-  const [selectedUpdate, setSelectedUpdate] = useState<DailyUpdate | null>(null);
   const [showCreateUpdate, setShowCreateUpdate] = useState(false);
   const [newUpdateTitle, setNewUpdateTitle] = useState("");
   const [newUpdateContent, setNewUpdateContent] = useState("");
@@ -337,107 +335,113 @@ export default function ProjectDetailScreen() {
     UPDATE_CATEGORIES.find((c) => c.key === category) ?? UPDATE_CATEGORIES[UPDATE_CATEGORIES.length - 1];
 
   const renderUpdates = () => (
-    <ScrollView contentContainerStyle={styles.tabContent} showsVerticalScrollIndicator={false}>
-      {canPostUpdates && (
-        <Pressable
-          style={({ pressed }) => [
-            styles.postUpdateBtn,
-            { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 },
-          ]}
-          onPress={() => setShowCreateUpdate(true)}
-        >
-          <Ionicons name="add-circle-outline" size={18} color="#fff" />
-          <Text style={styles.postUpdateBtnText}>Post Project Update</Text>
-        </Pressable>
-      )}
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={[styles.tabContent, { paddingBottom: canPostUpdates ? 90 : 16 }]} showsVerticalScrollIndicator={false}>
+        {updates.map((update) => {
+          const cat = getCategoryMeta(update.category);
+          const avatarColor =
+            update.authorRole === "builder" ? "#1e3a5f" : update.authorRole === "contractor" ? "#0ea5e9" : "#f97316";
+          const initials = update.authorName.split(" ").map((n) => n[0]).join("").slice(0, 2);
+          const replyCount = messages.filter((m) => m.threadId === `update-${update.id}`).length;
 
-      {updates.map((update) => {
-        const cat = getCategoryMeta(update.category);
-        const avatarColor =
-          update.authorRole === "builder" ? "#1e3a5f" : update.authorRole === "contractor" ? "#0ea5e9" : "#f97316";
-        const initials = update.authorName.split(" ").map((n) => n[0]).join("").slice(0, 2);
-
-        return (
-          <Pressable
-            key={update.id}
-            style={({ pressed }) => [
-              styles.updateCard,
-              { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.95 : 1 },
-            ]}
-            onPress={() => setSelectedUpdate(update)}
-          >
-            {/* Category banner */}
-            <View style={[styles.updateCatBanner, { backgroundColor: `${cat.color}18` }]}>
-              <Ionicons name={cat.icon as any} size={13} color={cat.color} />
-              <Text style={[styles.updateCatLabel, { color: cat.color }]}>{cat.label}</Text>
-              {update.isOfficialUpdate && (
-                <View style={[styles.officialBadge, { backgroundColor: `${cat.color}25` }]}>
-                  <Ionicons name="shield-checkmark" size={10} color={cat.color} />
-                  <Text style={[styles.officialText, { color: cat.color }]}>Builder Update</Text>
-                </View>
-              )}
-            </View>
-
-            <View style={styles.updateBody}>
-              <View style={styles.updateHeader}>
-                <View style={[styles.updateAvatar, { backgroundColor: avatarColor }]}>
-                  <Text style={styles.updateAvatarText}>{initials}</Text>
-                </View>
-                <View style={styles.updateInfo}>
-                  <Text style={[styles.updateAuthor, { color: colors.foreground }]}>{update.authorName}</Text>
-                  <Text style={[styles.updateRoleDate, { color: colors.mutedForeground }]}>
-                    {update.authorRole.charAt(0).toUpperCase() + update.authorRole.slice(1)} · {formatDate(update.date)}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+          return (
+            <View
+              key={update.id}
+              style={[styles.updateCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              {/* Category banner */}
+              <View style={[styles.updateCatBanner, { backgroundColor: `${cat.color}18` }]}>
+                <Ionicons name={cat.icon as any} size={13} color={cat.color} />
+                <Text style={[styles.updateCatLabel, { color: cat.color }]}>{cat.label}</Text>
+                {update.isOfficialUpdate && (
+                  <View style={[styles.officialBadge, { backgroundColor: `${cat.color}25` }]}>
+                    <Ionicons name="shield-checkmark" size={10} color={cat.color} />
+                    <Text style={[styles.officialText, { color: cat.color }]}>Builder Update</Text>
+                  </View>
+                )}
               </View>
 
-              {update.title && (
-                <Text style={[styles.updateTitle, { color: colors.foreground }]}>{update.title}</Text>
-              )}
-              <Text style={[styles.updateContent, { color: colors.mutedForeground }]} numberOfLines={3}>
-                {update.content}
-              </Text>
+              <View style={styles.updateBody}>
+                {/* Author row */}
+                <View style={styles.updateHeader}>
+                  <View style={[styles.updateAvatar, { backgroundColor: avatarColor }]}>
+                    <Text style={styles.updateAvatarText}>{initials}</Text>
+                  </View>
+                  <View style={styles.updateInfo}>
+                    <Text style={[styles.updateAuthor, { color: colors.foreground }]}>{update.authorName}</Text>
+                    <Text style={[styles.updateRoleDate, { color: colors.mutedForeground }]}>
+                      {update.authorRole.charAt(0).toUpperCase() + update.authorRole.slice(1)} · {formatDate(update.date)}
+                      {update.weather ? ` · ${update.weather}` : ""}
+                    </Text>
+                  </View>
+                </View>
 
-              {update.photos.length > 0 && (
-                <View style={styles.updatePhotosRow}>
-                  <PhotoGrid photos={update.photos} />
-                  <Text style={[styles.updatePhotoCount, { color: colors.mutedForeground }]}>
-                    {update.photos.length} photo{update.photos.length !== 1 ? "s" : ""}
+                {/* Photos — primary content */}
+                {update.photos.length > 0 && (
+                  <View style={styles.updatePhotosRow}>
+                    <PhotoGrid photos={update.photos} />
+                  </View>
+                )}
+
+                {update.photos.length === 0 && (
+                  <View style={[styles.noPhotoPlaceholder, { backgroundColor: colors.muted }]}>
+                    <Ionicons name="camera-outline" size={24} color={colors.mutedForeground} />
+                    <Text style={[styles.noPhotoText, { color: colors.mutedForeground }]}>No photos attached</Text>
+                  </View>
+                )}
+
+                {/* Caption — short optional text, greyed */}
+                {update.content ? (
+                  <Text style={[styles.updateCaption, { color: colors.mutedForeground }]} numberOfLines={2}>
+                    {update.content}
                   </Text>
-                </View>
-              )}
+                ) : null}
 
-              {update.blockers && update.blockers !== "None" && (
-                <View style={[styles.blockerBox, { backgroundColor: "#fee2e2", borderColor: "#fca5a5" }]}>
-                  <Ionicons name="warning-outline" size={13} color="#ef4444" />
-                  <Text style={[styles.blockerText, { color: "#dc2626" }]}>{update.blockers}</Text>
-                </View>
-              )}
+                {update.blockers && update.blockers !== "None" && (
+                  <View style={[styles.blockerBox, { backgroundColor: "#fee2e2", borderColor: "#fca5a5" }]}>
+                    <Ionicons name="warning-outline" size={13} color="#ef4444" />
+                    <Text style={[styles.blockerText, { color: "#dc2626" }]}>{update.blockers}</Text>
+                  </View>
+                )}
 
-              {update.weather && (
-                <View style={styles.updateMetaRow}>
-                  <Ionicons name="partly-sunny-outline" size={13} color={colors.mutedForeground} />
-                  <Text style={[styles.updateMetaText, { color: colors.mutedForeground }]}>{update.weather}</Text>
-                </View>
-              )}
+                {/* Reply in Chat button */}
+                <Pressable
+                  style={({ pressed }) => [styles.replyBtn, { borderColor: colors.border, opacity: pressed ? 0.75 : 1 }]}
+                  onPress={() => router.push(`/project/${project.id}/update-thread?updateId=${update.id}` as any)}
+                >
+                  <Ionicons name="chatbubble-outline" size={14} color={colors.mutedForeground} />
+                  <Text style={[styles.replyBtnText, { color: colors.mutedForeground }]}>
+                    {replyCount > 0 ? `${replyCount} ${replyCount === 1 ? "reply" : "replies"}` : "Reply in Chat"}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
-          </Pressable>
-        );
-      })}
+          );
+        })}
 
-      {updates.length === 0 && (
-        <View style={styles.empty}>
-          <Ionicons name="journal-outline" size={40} color={colors.mutedForeground} />
-          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No updates yet</Text>
-          {canPostUpdates && (
-            <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
-              Post your first project update above
-            </Text>
-          )}
-        </View>
+        {updates.length === 0 && (
+          <View style={styles.empty}>
+            <Ionicons name="camera-outline" size={40} color={colors.mutedForeground} />
+            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No updates yet</Text>
+            {canPostUpdates && (
+              <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
+                Tap + to post your first photo update
+              </Text>
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      {/* FAB for builders and contractors */}
+      {canPostUpdates && (
+        <Pressable
+          style={({ pressed }) => [styles.fab, { backgroundColor: colors.primary, opacity: pressed ? 0.88 : 1 }]}
+          onPress={() => setShowCreateUpdate(true)}
+        >
+          <Ionicons name="add" size={28} color="#fff" />
+        </Pressable>
       )}
-    </ScrollView>
+    </View>
   );
 
   const renderChangeOrders = () => (
@@ -899,90 +903,6 @@ export default function ProjectDetailScreen() {
         {renderTab()}
       </View>
 
-      {/* Update Detail Modal */}
-      {selectedUpdate && (() => {
-        const cat = getCategoryMeta(selectedUpdate.category);
-        const avatarColor =
-          selectedUpdate.authorRole === "builder" ? "#1e3a5f" : selectedUpdate.authorRole === "contractor" ? "#0ea5e9" : "#f97316";
-        const initials = selectedUpdate.authorName.split(" ").map((n: string) => n[0]).join("").slice(0, 2);
-        return (
-          <Modal visible={!!selectedUpdate} animationType="slide" transparent onRequestClose={() => setSelectedUpdate(null)}>
-            <View style={styles.modalOverlay}>
-              <View style={[styles.modalSheet, { backgroundColor: colors.navBackground }]}>
-                <View style={styles.modalHandle} />
-                <ScrollView showsVerticalScrollIndicator={false}>
-                  <View style={[styles.detailCatBanner, { backgroundColor: `${cat.color}18` }]}>
-                    <Ionicons name={cat.icon as any} size={14} color={cat.color} />
-                    <Text style={[styles.detailCatLabel, { color: cat.color }]}>{cat.label}</Text>
-                    {selectedUpdate.isOfficialUpdate && (
-                      <View style={[styles.officialBadge, { backgroundColor: `${cat.color}25` }]}>
-                        <Ionicons name="shield-checkmark" size={10} color={cat.color} />
-                        <Text style={[styles.officialText, { color: cat.color }]}>Builder Update</Text>
-                      </View>
-                    )}
-                    <Pressable style={styles.detailClose} onPress={() => setSelectedUpdate(null)}>
-                      <Ionicons name="close" size={20} color={colors.mutedForeground} />
-                    </Pressable>
-                  </View>
-
-                  <View style={styles.detailBody}>
-                    <View style={styles.updateHeader}>
-                      <View style={[styles.updateAvatar, { backgroundColor: avatarColor }]}>
-                        <Text style={styles.updateAvatarText}>{initials}</Text>
-                      </View>
-                      <View style={styles.updateInfo}>
-                        <Text style={[styles.updateAuthor, { color: colors.foreground }]}>{selectedUpdate.authorName}</Text>
-                        <Text style={[styles.updateRoleDate, { color: colors.mutedForeground }]}>
-                          {selectedUpdate.authorRole.charAt(0).toUpperCase() + selectedUpdate.authorRole.slice(1)} · {formatDate(selectedUpdate.date)}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {selectedUpdate.title && (
-                      <Text style={[styles.detailTitle, { color: colors.foreground }]}>{selectedUpdate.title}</Text>
-                    )}
-                    <Text style={[styles.detailContent, { color: colors.foreground }]}>{selectedUpdate.content}</Text>
-
-                    {selectedUpdate.photos.length > 0 && (
-                      <View style={styles.detailPhotosSection}>
-                        <Text style={[styles.detailPhotosLabel, { color: colors.mutedForeground }]}>
-                          PHOTOS · {selectedUpdate.photos.length}
-                        </Text>
-                        <View style={styles.detailPhotosGrid}>
-                          {selectedUpdate.photos.map((photo) => (
-                            <View key={photo.id} style={[styles.detailPhotoCard, { backgroundColor: `${photo.color}20`, borderColor: `${photo.color}50` }]}>
-                              <Ionicons name="camera-outline" size={28} color={photo.color} />
-                              {photo.label && (
-                                <Text style={[styles.detailPhotoLabel, { color: photo.color }]}>{photo.label}</Text>
-                              )}
-                            </View>
-                          ))}
-                        </View>
-                      </View>
-                    )}
-
-                    {selectedUpdate.blockers && selectedUpdate.blockers !== "None" && (
-                      <View style={[styles.blockerBox, { backgroundColor: "#fee2e2", borderColor: "#fca5a5", marginTop: 8 }]}>
-                        <Ionicons name="warning-outline" size={13} color="#ef4444" />
-                        <Text style={[styles.blockerText, { color: "#dc2626" }]}>{selectedUpdate.blockers}</Text>
-                      </View>
-                    )}
-
-                    {selectedUpdate.weather && (
-                      <View style={[styles.updateMetaRow, { marginTop: 8 }]}>
-                        <Ionicons name="partly-sunny-outline" size={13} color={colors.mutedForeground} />
-                        <Text style={[styles.updateMetaText, { color: colors.mutedForeground }]}>{selectedUpdate.weather}</Text>
-                      </View>
-                    )}
-                    <View style={{ height: 40 }} />
-                  </View>
-                </ScrollView>
-              </View>
-            </View>
-          </Modal>
-        );
-      })()}
-
       {/* Create Update Modal */}
       <Modal visible={showCreateUpdate} animationType="slide" transparent onRequestClose={() => setShowCreateUpdate(false)}>
         <View style={styles.modalOverlay}>
@@ -1274,20 +1194,10 @@ const styles = StyleSheet.create({
   scheduleDesc: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 4, lineHeight: 17 },
 
   // Updates
-  postUpdateBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 13,
-    borderRadius: 12,
-    marginBottom: 16,
-  },
-  postUpdateBtnText: { color: "#fff", fontSize: 14, fontWeight: "700", fontFamily: "Inter_700Bold" },
   updateCard: {
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    marginBottom: 12,
+    marginBottom: 16,
     overflow: "hidden",
   },
   updateCatBanner: {
@@ -1331,9 +1241,37 @@ const styles = StyleSheet.create({
   updateAuthor: { fontSize: 14, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
   updateRoleDate: { fontSize: 12, fontFamily: "Inter_400Regular" },
   updateTitle: { fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold", marginBottom: 5 },
-  updateContent: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 19, marginBottom: 10 },
-  updatePhotosRow: { gap: 6, marginBottom: 8 },
-  updatePhotoCount: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  updatePhotosRow: { marginBottom: 10 },
+  noPhotoPlaceholder: { borderRadius: 12, paddingVertical: 24, alignItems: "center", gap: 6, marginBottom: 10 },
+  noPhotoText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  updateCaption: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 19, marginBottom: 10 },
+  replyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  replyBtnText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  fab: {
+    position: "absolute",
+    bottom: 24,
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 8,
+  },
   updateMetaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   updateMetaText: { fontSize: 12, fontFamily: "Inter_400Regular" },
   blockerBox: {

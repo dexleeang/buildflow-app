@@ -123,14 +123,34 @@ export default function ProjectMessagesScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { getProjectById, getProjectMessages, addMessage, markProjectMessagesRead } = useAppData();
+  const { getProjectById, getProjectMessages, getProjectUpdates, addMessage, markProjectMessagesRead } = useAppData();
   const [text, setText] = useState("");
   const [pendingAttachment, setPendingAttachment] = useState<MessageAttachment | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const flatListRef = useRef<FlatList>(null);
 
   const project = getProjectById(id ?? "");
-  const messages = getProjectMessages(id ?? "");
+  const allProjectMessages = getProjectMessages(id ?? "");
+  // General chat only — exclude update-specific thread messages
+  const messages = allProjectMessages.filter((m) => !m.threadId.startsWith("update-"));
+  // Pinned photos: 5 most recent update photos across all updates
+  const projectUpdates = getProjectUpdates(id ?? "").sort((a, b) => b.date.localeCompare(a.date));
+  type PinnedPhoto = { updateId: string; photoId: string; color: string; label?: string; updateTitle: string; authorName: string };
+  const pinnedPhotos: PinnedPhoto[] = [];
+  for (const update of projectUpdates) {
+    for (const photo of update.photos) {
+      pinnedPhotos.push({
+        updateId: update.id,
+        photoId: photo.id,
+        color: photo.color,
+        label: photo.label,
+        updateTitle: update.title ?? update.date,
+        authorName: update.authorName,
+      });
+      if (pinnedPhotos.length >= 5) break;
+    }
+    if (pinnedPhotos.length >= 5) break;
+  }
 
   useEffect(() => {
     if (id && user) {
@@ -186,6 +206,26 @@ export default function ProjectMessagesScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={[styles.messagesList, { paddingBottom: 16 }]}
         onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
+        ListHeaderComponent={pinnedPhotos.length > 0 ? (
+          <View style={[styles.pinnedSection, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.pinnedLabel, { color: "#64748b" }]}>PINNED PHOTOS</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
+              {pinnedPhotos.map((p, idx) => (
+                <Pressable
+                  key={`${p.updateId}-${p.photoId}-${idx}`}
+                  style={({ pressed }) => [styles.pinnedPhotoCard, { backgroundColor: `${p.color}20`, borderColor: `${p.color}50`, opacity: pressed ? 0.8 : 1 }]}
+                  onPress={() => router.push(`/project/${id}/update-thread?updateId=${p.updateId}` as any)}
+                >
+                  <View style={[styles.pinnedPhotoThumb, { backgroundColor: `${p.color}30` }]}>
+                    <Ionicons name="camera-outline" size={20} color={p.color} />
+                  </View>
+                  <Text style={[styles.pinnedPhotoTitle, { color: p.color }]} numberOfLines={1}>{p.updateTitle}</Text>
+                  <Text style={[styles.pinnedPhotoAuthor, { color: "#64748b" }]} numberOfLines={1}>{p.authorName}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
         ListEmptyComponent={
           <View style={styles.empty}>
             <Ionicons name="chatbubbles-outline" size={44} color={colors.mutedForeground} />
@@ -312,6 +352,42 @@ const pickerStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  pinnedSection: {
+    borderBottomWidth: 1,
+    paddingTop: 12,
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  pinnedLabel: {
+    fontSize: 10,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 1,
+  },
+  pinnedPhotoCard: {
+    width: 120,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 10,
+    gap: 5,
+  },
+  pinnedPhotoThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  pinnedPhotoTitle: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
+  },
+  pinnedPhotoAuthor: {
+    fontSize: 10,
+    fontFamily: "Inter_400Regular",
+  },
   container: { flex: 1 },
   header: {
     paddingHorizontal: 16,

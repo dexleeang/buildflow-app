@@ -1,0 +1,29 @@
+Redesign the Schedule > Updates tab and the messaging system around photo-first communication. Here's exactly how it should work:
+Updates Tab — make it a photo feed, not a report:
+
+Remove the long text body from update cards. The PRIMARY content of each update is now a photo or photo grid (up to 4 photos per post)
+Keep the author avatar, name, role badge, date, and weather line at the top of each card — those are good
+Below the photos, allow a short optional caption (max 2 lines of text, greyed out if empty)
+Each photo card has a single "Reply in Chat" button at the bottom — a small ghost button with a chat bubble icon and the number of replies (e.g. "3 replies")
+Tapping "Reply in Chat" opens a focused chat thread that is anchored to that specific update post — not the general project chat. The thread shows the original photo at the top (pinned), then the conversation below it
+Builders and contractors see a "+" floating action button to create a new update — tapping it opens a simple sheet with: photo upload (camera or library, up to 4 photos), a category picker (Framing, Plumbing, Electrical, HVAC, Milestone, General), and an optional caption field
+Clients see the feed as read-only — they can only reply via the "Reply in Chat" button, they cannot post new updates
+
+The anchored photo thread (when you tap "Reply in Chat"):
+
+Full screen chat view
+At the very top, a condensed version of the photo card is pinned — thumbnail, author, date, caption. It stays visible while you scroll the conversation
+Chat messages below are standard bubbles — author avatar, name, message, timestamp
+Any party on the project (client, builder, contractor) can reply in this thread
+If someone uploads another photo in the reply, it shows inline as a thumbnail in the bubble
+Back button returns to the Updates feed
+
+Keep the Timeline tab exactly as it is — it looks great. Do not change it.
+On the general Messages tab:
+
+Add a "Pinned Photos" section at the top of each project message thread — a horizontal scroll of the 5 most recent update photos, each tappable to jump to that update's thread
+This bridges the general chat and the photo updates so nothing feels siloed
+
+
+
+One extra thought: The Timeline view in image 2 is one of your strongest screens — the color-coded status dots, the date ranges, the phase names are all clean and clear. That's already better than Buildertrend's equivalent. Don't touch it.
