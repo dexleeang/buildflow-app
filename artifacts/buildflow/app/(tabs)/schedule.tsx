@@ -15,9 +15,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
-import { useAppData, type DailyUpdate, type ScheduleItem } from "@/context/AppDataContext";
+import { useAppData, type DailyUpdate, type UpdateCategory, type ScheduleItem } from "@/context/AppDataContext";
+import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
 
 type SubTab = "updates" | "timeline";
+
+const UPDATE_CATEGORIES: { key: UpdateCategory; label: string; icon: string; color: string }[] = [
+  { key: "framing",     label: "Framing",     icon: "construct-outline",    color: "#b45309" },
+  { key: "electrical",  label: "Electrical",  icon: "flash-outline",        color: "#d97706" },
+  { key: "plumbing",    label: "Plumbing",    icon: "water-outline",        color: "#1d4ed8" },
+  { key: "hvac",        label: "HVAC",        icon: "thermometer-outline",  color: "#0f766e" },
+  { key: "roofing",     label: "Roofing",     icon: "home-outline",         color: "#92400e" },
+  { key: "foundation",  label: "Foundation",  icon: "layers-outline",       color: "#6d28d9" },
+  { key: "finishing",   label: "Finishing",   icon: "brush-outline",        color: "#7c3aed" },
+  { key: "milestone",   label: "Milestone",   icon: "trophy-outline",       color: "#065f46" },
+  { key: "issue",       label: "Issue",       icon: "warning-outline",      color: "#dc2626" },
+  { key: "general",     label: "General",     icon: "camera-outline",       color: "#475569" },
+];
 
 const STATUS_COLORS: Record<string, string> = {
   completed: "#22c55e",
@@ -43,65 +57,89 @@ function formatShortDate(dateStr: string) {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function getRoleColor(role: string) {
-  if (role === "builder") return "#f97316";
-  if (role === "contractor") return "#0ea5e9";
-  return "#94a3b8";
-}
+function UpdateCard({
+  update,
+  projectName,
+  colors,
+}: {
+  update: DailyUpdate;
+  projectName?: string;
+  colors: ReturnType<typeof useColors>;
+}) {
+  const cat =
+    UPDATE_CATEGORIES.find((c) => c.key === (update.category ?? "general")) ??
+    UPDATE_CATEGORIES[UPDATE_CATEGORIES.length - 1];
+  const roleCap = update.authorRole.charAt(0).toUpperCase() + update.authorRole.slice(1);
+  const fmtDate = (d: string) =>
+    new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const metaLine = [roleCap, fmtDate(update.date), update.weather].filter(Boolean).join(" · ");
+  const initials = update.authorName
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
 
-function getRoleInitials(name: string) {
-  return name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
-}
-
-function UpdateCard({ update, colors }: { update: DailyUpdate; colors: ReturnType<typeof useColors> }) {
-  const roleColor = getRoleColor(update.authorRole);
   return (
-    <View style={[styles.updateCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <View style={styles.updateHeader}>
-        <View style={[styles.avatar, { backgroundColor: `${roleColor}20`, borderColor: `${roleColor}40` }]}>
-          <Text style={[styles.avatarText, { color: roleColor }]}>{getRoleInitials(update.authorName)}</Text>
-        </View>
-        <View style={styles.updateMeta}>
-          <Text style={[styles.authorName, { color: colors.foreground }]}>{update.authorName}</Text>
-          <Text style={[styles.authorRole, { color: roleColor }]}>
-            {update.authorRole.charAt(0).toUpperCase() + update.authorRole.slice(1)}
-          </Text>
-        </View>
-        <View style={[styles.dateBadge, { backgroundColor: colors.background }]}>
-          <Text style={[styles.dateText, { color: colors.mutedForeground }]}>{formatDate(update.date)}</Text>
-        </View>
+    <View
+      style={[
+        ucS.card,
+        { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: "#f97316", borderLeftWidth: 4 },
+      ]}
+    >
+      {/* ── Category banner ── */}
+      <View style={[ucS.catBanner, { backgroundColor: `${cat.color}18` }]}>
+        <Ionicons name={cat.icon as any} size={12} color={cat.color} />
+        <Text style={[ucS.catLabel, { color: cat.color }]}>{cat.label}</Text>
+        {update.isOfficialUpdate && (
+          <View style={[ucS.chip, { backgroundColor: `${cat.color}22` }]}>
+            <Text style={[ucS.chipText, { color: cat.color }]}>Official</Text>
+          </View>
+        )}
+        {projectName && (
+          <View style={[ucS.chip, { backgroundColor: colors.background, marginLeft: "auto" }]}>
+            <Ionicons name="business-outline" size={10} color={colors.mutedForeground} />
+            <Text style={[ucS.chipText, { color: colors.mutedForeground }]}>{projectName}</Text>
+          </View>
+        )}
       </View>
 
-      {update.weather && (
-        <View style={styles.weatherRow}>
-          <Ionicons name="partly-sunny-outline" size={13} color={colors.mutedForeground} />
-          <Text style={[styles.weatherText, { color: colors.mutedForeground }]}>{update.weather}</Text>
+      <View style={ucS.body}>
+        {/* ── Author row ── */}
+        <View style={ucS.authorRow}>
+          <View style={[ucS.avatar, { backgroundColor: `${cat.color}22` }]}>
+            <Text style={[ucS.avatarText, { color: cat.color }]}>{initials}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[ucS.authorName, { color: colors.foreground }]}>{update.authorName}</Text>
+            <Text style={[ucS.metaLine, { color: colors.mutedForeground }]}>{metaLine}</Text>
+          </View>
         </View>
-      )}
 
-      <Text style={[styles.updateContent, { color: colors.foreground }]}>{update.content}</Text>
+        {/* ── Photos (primary content) ── */}
+        {update.photos.length > 0 && (
+          <View style={ucS.photosWrap}>
+            <LargePhotoGrid photos={update.photos} />
+          </View>
+        )}
 
-      {update.blockers && update.blockers !== "None" && (
-        <View style={[styles.blockerRow, { backgroundColor: "#ef444415", borderColor: "#ef444430" }]}>
-          <Ionicons name="warning-outline" size={13} color="#ef4444" />
-          <Text style={[styles.blockerText, { color: "#ef4444" }]}>{update.blockers}</Text>
-        </View>
-      )}
+        {/* ── Caption (2 lines max) ── */}
+        {update.content.trim().length > 0 && (
+          <Text style={[ucS.caption, { color: colors.mutedForeground }]} numberOfLines={2}>
+            {update.content}
+          </Text>
+        )}
 
-      {update.photos.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photosRow}>
-          {update.photos.map((p, i) => (
-            <View key={i} style={[styles.photoPlaceholder, { backgroundColor: colors.background }]}>
-              <Ionicons name="image-outline" size={24} color={colors.mutedForeground} />
-            </View>
-          ))}
-        </ScrollView>
-      ) : (
-        <View style={[styles.noPhotosRow, { borderColor: colors.border }]}>
-          <Ionicons name="camera-outline" size={14} color={colors.mutedForeground} />
-          <Text style={[styles.noPhotosText, { color: colors.mutedForeground }]}>No photos attached</Text>
-        </View>
-      )}
+        {/* ── Blocker ── */}
+        {update.blockers && update.blockers !== "None" && (
+          <View style={[ucS.blockerRow, { backgroundColor: "#ef444415", borderColor: "#ef444430" }]}>
+            <Ionicons name="warning-outline" size={12} color="#ef4444" />
+            <Text style={[ucS.blockerText, { color: "#ef4444" }]} numberOfLines={1}>
+              {update.blockers}
+            </Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 }
@@ -342,7 +380,14 @@ export default function ScheduleScreen() {
               </Text>
             </View>
           ) : (
-            allUpdates.map((u) => <UpdateCard key={u.id} update={u} colors={colors} />)
+            allUpdates.map((u) => (
+              <UpdateCard
+                key={"update-" + u.id + "-v2"}
+                update={u}
+                projectName={userProjects.find((p) => p.id === u.projectId)?.name}
+                colors={colors}
+              />
+            ))
           )}
         </ScrollView>
       )}
@@ -445,99 +490,6 @@ const styles = StyleSheet.create({
   },
   scroll: { flex: 1 },
   scrollContent: { padding: 16, gap: 12 },
-
-  updateCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 14,
-    gap: 10,
-  },
-  updateHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    fontSize: 13,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-  },
-  updateMeta: { flex: 1 },
-  authorName: {
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-  },
-  authorRole: {
-    fontSize: 11,
-    fontFamily: "Inter_500Medium",
-    fontWeight: "500",
-  },
-  dateBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  dateText: {
-    fontSize: 11,
-    fontFamily: "Inter_400Regular",
-  },
-  weatherRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  weatherText: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-  },
-  updateContent: {
-    fontSize: 14,
-    lineHeight: 21,
-    fontFamily: "Inter_400Regular",
-  },
-  blockerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    padding: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  blockerText: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    flex: 1,
-  },
-  photosRow: { marginTop: 2 },
-  photoPlaceholder: {
-    width: 80,
-    height: 80,
-    borderRadius: 10,
-    marginRight: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  noPhotosRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 6,
-    borderTopWidth: 1,
-    marginTop: 2,
-  },
-  noPhotosText: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-  },
 
   legendRow: {
     flexDirection: "row",
@@ -756,5 +708,98 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
+  },
+});
+
+const ucS = StyleSheet.create({
+  card: {
+    borderRadius: 16,
+    overflow: "hidden",
+    borderWidth: 1,
+    marginBottom: 0,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  catBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  catLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    flex: 1,
+  },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 20,
+  },
+  chipText: {
+    fontSize: 10,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  body: {
+    padding: 14,
+    gap: 10,
+  },
+  authorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    fontSize: 13,
+    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
+  },
+  authorName: {
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  metaLine: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    marginTop: 1,
+  },
+  photosWrap: {
+    marginTop: 2,
+  },
+  caption: {
+    fontSize: 13,
+    lineHeight: 19,
+    fontFamily: "Inter_400Regular",
+  },
+  blockerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  blockerText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    flex: 1,
   },
 });
