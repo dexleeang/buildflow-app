@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import {
   Platform,
   Pressable,
@@ -13,12 +13,286 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
-import { ProjectCard } from "@/components/ProjectCard";
-import { StatCard } from "@/components/StatCard";
-import { SectionHeader } from "@/components/SectionHeader";
-import { StatusBadge } from "@/components/StatusBadge";
 
-export default function HomeScreen() {
+// ─── Shared greeting logic ────────────────────────────────────────────────────
+
+function getGreeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+function fmtCurrency(n: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+}
+
+function timeAgo(dateStr: string) {
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const h = Math.floor(diff / 3600000);
+  if (h < 1) return "Just now";
+  if (h < 24) return `${h} hour${h !== 1 ? "s" : ""} ago`;
+  const d = Math.floor(h / 24);
+  return `${d} day${d !== 1 ? "s" : ""} ago`;
+}
+
+function isToday(dateStr: string) {
+  const today = new Date().toISOString().split("T")[0];
+  return dateStr.startsWith(today) || dateStr === today;
+}
+
+// ─── Greeting header (shared across all roles) ───────────────────────────────
+
+function GreetingHeader({
+  firstName,
+  role,
+  roleColor,
+  paddingTop,
+}: {
+  firstName: string;
+  role: string;
+  roleColor: string;
+  paddingTop: number;
+}) {
+  const colors = useColors();
+  const initials = firstName.slice(0, 2).toUpperCase();
+
+  return (
+    <View style={[hStyles.header, { backgroundColor: colors.navBackground, paddingTop }]}>
+      <View style={hStyles.row}>
+        <View style={hStyles.textBlock}>
+          <Text style={hStyles.greet}>{getGreeting()},</Text>
+          <Text style={hStyles.name}>{firstName}</Text>
+        </View>
+        <View style={[hStyles.avatar, { backgroundColor: roleColor }]}>
+          <Text style={hStyles.avatarText}>{initials}</Text>
+        </View>
+      </View>
+      <View style={[hStyles.roleBadge, { backgroundColor: `${roleColor}22`, borderColor: `${roleColor}55` }]}>
+        <Text style={[hStyles.roleText, { color: roleColor }]}>
+          {role.charAt(0).toUpperCase() + role.slice(1)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const hStyles = StyleSheet.create({
+  header: { paddingHorizontal: 24, paddingBottom: 20 },
+  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 12 },
+  textBlock: {},
+  greet: { fontSize: 14, color: "#64748b", fontFamily: "Inter_400Regular" },
+  name: { fontSize: 32, fontWeight: "700", fontFamily: "Inter_700Bold", color: "#fff", marginTop: 2 },
+  avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
+  avatarText: { color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold" },
+  roleBadge: { alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
+  roleText: { fontSize: 12, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
+});
+
+// ─── SECTION LABEL ────────────────────────────────────────────────────────────
+
+function SectionLabel({ title }: { title: string }) {
+  return <Text style={secStyles.label}>{title}</Text>;
+}
+const secStyles = StyleSheet.create({
+  label: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#64748b", letterSpacing: 1.1, marginBottom: 10 },
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CLIENT HOME
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function ClientHome() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const { getUserProjects, getPendingApprovals, dailyUpdates, invoices, getProjectById } = useAppData();
+
+  if (!user) return null;
+
+  const projects = getUserProjects(user.id, user.role);
+  const mainProject = projects[0];
+  const pendingApprovals = getPendingApprovals(user.id, user.role);
+  const firstName = user.fullName.split(/[& ,]/)[0];
+  const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
+
+  const unpaidInvoices = invoices.filter(
+    (inv) => (inv.status === "sent" || inv.status === "overdue") && projects.some((p) => p.id === inv.projectId)
+  );
+
+  const latestUpdate = mainProject
+    ? dailyUpdates
+        .filter((u) => u.projectId === mainProject.id)
+        .sort((a, b) => b.date.localeCompare(a.date))[0]
+    : null;
+
+  // Single most urgent action banner
+  const urgentApproval = pendingApprovals[0];
+  const urgentInvoice = unpaidInvoices.find((i) => i.status === "overdue") ?? unpaidInvoices[0];
+  const showBanner = urgentApproval || urgentInvoice;
+  const bannerIsApproval = !!urgentApproval;
+
+  const banner = bannerIsApproval
+    ? {
+        text: `Change order waiting · ${fmtCurrency(urgentApproval.priceImpact)} · Tap to review`,
+        color: "#f97316",
+        bg: "#fff7ed",
+        border: "#fed7aa",
+        onPress: () => router.push("/(tabs)/approvals" as any),
+      }
+    : urgentInvoice
+    ? {
+        text: `Invoice ${urgentInvoice.status === "overdue" ? "overdue" : "outstanding"} · ${fmtCurrency(urgentInvoice.total - urgentInvoice.amountPaid)} · Tap to pay`,
+        color: "#eab308",
+        bg: "#fefce8",
+        border: "#fde68a",
+        onPress: () => router.push("/(tabs)/finance" as any),
+      }
+    : null;
+
+  const catColor = {
+    framing: "#b45309", electrical: "#d97706", plumbing: "#1d4ed8",
+    hvac: "#0f766e", milestone: "#065f46", foundation: "#6d28d9",
+    finishing: "#7c3aed", issue: "#dc2626", general: "#475569", roofing: "#92400e",
+  };
+
+  return (
+    <ScrollView
+      style={[s.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
+      showsVerticalScrollIndicator={false}
+    >
+      <GreetingHeader firstName={firstName} role={user.role} roleColor="#f97316" paddingTop={paddingTop} />
+
+      <View style={s.body}>
+        {/* ── Hero project card ── */}
+        {mainProject ? (
+          <Pressable
+            style={({ pressed }) => [clientS.hero, { backgroundColor: colors.navBackground, opacity: pressed ? 0.96 : 1 }]}
+            onPress={() => router.push(`/project/${mainProject.id}` as any)}
+          >
+            <Text style={clientS.heroLabel}>YOUR PROJECT</Text>
+            <Text style={clientS.heroName} numberOfLines={2}>{mainProject.name}</Text>
+            <Text style={clientS.heroAddress} numberOfLines={2}>{mainProject.address}</Text>
+
+            <View style={clientS.phaseRow}>
+              <View style={clientS.phasePill}>
+                <Text style={clientS.phasePillText}>Currently: {mainProject.stage}</Text>
+              </View>
+            </View>
+
+            <View style={[clientS.progressTrack, { backgroundColor: "#1e3a5f" }]}>
+              <View style={[clientS.progressFill, { width: `${mainProject.completionPercent}%` as any }]} />
+            </View>
+            <View style={clientS.progressFooter}>
+              <Text style={clientS.progressPct}>{mainProject.completionPercent}% complete</Text>
+              {latestUpdate && (
+                <Text style={clientS.lastUpdated}>Updated {timeAgo(latestUpdate.date)}</Text>
+              )}
+            </View>
+          </Pressable>
+        ) : (
+          <View style={[clientS.hero, { backgroundColor: colors.card, alignItems: "center", paddingVertical: 40 }]}>
+            <Ionicons name="business-outline" size={36} color="#475569" />
+            <Text style={{ color: "#94a3b8", fontFamily: "Inter_400Regular", marginTop: 10, fontSize: 14 }}>
+              No active projects yet
+            </Text>
+          </View>
+        )}
+
+        {/* ── Single action banner ── */}
+        {banner && (
+          <View style={s.section}>
+            <Pressable
+              style={({ pressed }) => [clientS.banner, { backgroundColor: banner.bg, borderColor: banner.border, opacity: pressed ? 0.9 : 1 }]}
+              onPress={banner.onPress}
+            >
+              <View style={[clientS.bannerDot, { backgroundColor: banner.color }]} />
+              <Text style={[clientS.bannerText, { color: colors.foreground }]}>{banner.text}</Text>
+              <Ionicons name="chevron-forward" size={14} color={banner.color} />
+            </Pressable>
+          </View>
+        )}
+
+        {/* ── Latest Update from Site ── */}
+        {latestUpdate && (
+          <View style={s.section}>
+            <SectionLabel title="LATEST UPDATE FROM SITE" />
+            <Pressable
+              style={({ pressed }) => [clientS.updateCard, { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.95 : 1 }]}
+              onPress={() => router.push(`/project/${latestUpdate.projectId}` as any)}
+            >
+              <View style={clientS.updateTop}>
+                {latestUpdate.photos.length > 0 && (
+                  <View style={[clientS.photoThumb, { backgroundColor: `${(catColor as any)[latestUpdate.photos[0].category ?? "general"] ?? "#475569"}25` }]}>
+                    <Ionicons name="camera-outline" size={18} color={(catColor as any)[latestUpdate.photos[0].category ?? "general"] ?? "#475569"} />
+                  </View>
+                )}
+                <View style={{ flex: 1 }}>
+                  <Text style={[clientS.updateTitle, { color: colors.foreground }]} numberOfLines={1}>
+                    {latestUpdate.title ?? latestUpdate.content.slice(0, 50)}
+                  </Text>
+                  <Text style={[clientS.updateMeta, { color: "#64748b" }]}>
+                    {latestUpdate.authorName} · {timeAgo(latestUpdate.date)}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={14} color="#475569" />
+              </View>
+              <Text style={[clientS.updateBody, { color: colors.mutedForeground }]} numberOfLines={2}>
+                {latestUpdate.content}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+const clientS = StyleSheet.create({
+  hero: {
+    borderRadius: 20,
+    padding: 22,
+    marginBottom: 8,
+  },
+  heroLabel: { fontSize: 10, color: "#475569", fontFamily: "Inter_600SemiBold", letterSpacing: 1.2, marginBottom: 8 },
+  heroName: { fontSize: 22, fontWeight: "700", fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 5 },
+  heroAddress: { fontSize: 13, color: "#94a3b8", fontFamily: "Inter_400Regular", marginBottom: 18, lineHeight: 18 },
+  phaseRow: { marginBottom: 16 },
+  phasePill: { alignSelf: "flex-start", backgroundColor: "#f9731620", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5 },
+  phasePillText: { fontSize: 12, color: "#f97316", fontFamily: "Inter_600SemiBold", fontWeight: "600" },
+  progressTrack: { borderRadius: 6, height: 8, overflow: "hidden", marginBottom: 8 },
+  progressFill: { height: 8, borderRadius: 6, backgroundColor: "#f97316" },
+  progressFooter: { flexDirection: "row", justifyContent: "space-between" },
+  progressPct: { fontSize: 12, color: "#94a3b8", fontFamily: "Inter_500Medium" },
+  lastUpdated: { fontSize: 12, color: "#64748b", fontFamily: "Inter_400Regular" },
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  bannerDot: { width: 8, height: 8, borderRadius: 4 },
+  bannerText: { flex: 1, fontSize: 13, fontFamily: "Inter_500Medium", lineHeight: 18 },
+  updateCard: {
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    gap: 10,
+  },
+  updateTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  photoThumb: { width: 44, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  updateTitle: { fontSize: 14, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
+  updateMeta: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  updateBody: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 19 },
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// BUILDER HOME
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function BuilderHome() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -26,445 +300,489 @@ export default function HomeScreen() {
     getUserProjects,
     getPendingApprovals,
     dailyUpdates,
-    getProjectById,
-    getTotalUnread,
     invoices,
+    messages,
+    scheduleItems,
+    changeOrders,
+    approvals,
   } = useAppData();
+
+  const [activeProjectIndex, setActiveProjectIndex] = useState(0);
 
   if (!user) return null;
 
-  const projects = getUserProjects(user.id, user.role);
-  const pendingApprovals = getPendingApprovals(user.id, user.role);
-  const unreadMessages = getTotalUnread(user.id);
-  const recentUpdates = dailyUpdates
-    .filter((u) => projects.some((p) => p.id === u.projectId))
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 3);
-
-  const unpaidInvoices = invoices.filter(
-    (inv) =>
-      (inv.status === "sent" || inv.status === "overdue" || inv.status === "partial") &&
-      projects.some((p) => p.id === inv.projectId)
-  );
-
-  const greetingHour = new Date().getHours();
-  const greeting =
-    greetingHour < 12
-      ? "Good morning"
-      : greetingHour < 17
-      ? "Good afternoon"
-      : "Good evening";
-
   const firstName = user.fullName.split(/[& ,]/)[0];
+  const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
+  const projects = getUserProjects(user.id, user.role);
+  const activeProject = projects[activeProjectIndex] ?? projects[0];
 
-  const roleColors = {
-    client: colors.primary,
-    builder: colors.secondary,
-    contractor: colors.accent,
-  };
-  const roleColor = roleColors[user.role];
+  const pendingApprovals = getPendingApprovals(user.id, user.role);
+  const projectApprovals = activeProject ? pendingApprovals.filter((a) => a.projectId === activeProject.id) : [];
+
+  const projectInvoices = activeProject
+    ? invoices.filter((i) => i.projectId === activeProject.id && (i.status === "sent" || i.status === "overdue"))
+    : [];
+
+  const todayTasks = activeProject
+    ? scheduleItems.filter((s) => s.projectId === activeProject.id && (s.status === "in_progress" || isToday(s.startDate) || isToday(s.endDate)))
+    : [];
+
+  // Today's Priority: overdue invoice → pending approval → in-progress task
+  const overdueInvoice = activeProject
+    ? invoices.find((i) => i.projectId === activeProject.id && i.status === "overdue")
+    : null;
+
+  let priority: { title: string; subtitle: string; cta: string; color: string; onPress: () => void } | null = null;
+  if (overdueInvoice) {
+    priority = {
+      title: `Invoice Overdue — ${fmtCurrency(overdueInvoice.total - overdueInvoice.amountPaid)} outstanding`,
+      subtitle: `${overdueInvoice.invoiceNumber} · Due ${new Date(overdueInvoice.dueDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+      cta: "View Invoice",
+      color: "#ef4444",
+      onPress: () => activeProject && router.push(`/project/${activeProject.id}` as any),
+    };
+  } else if (projectApprovals.length > 0) {
+    const a = projectApprovals[0];
+    priority = {
+      title: a.title,
+      subtitle: `${a.type === "change_order" ? "Change order" : "Approval"} · ${fmtCurrency(a.priceImpact)} impact · Awaiting client signature`,
+      cta: "View Approval",
+      color: "#f97316",
+      onPress: () => router.push("/(tabs)/approvals" as any),
+    };
+  } else if (todayTasks.length > 0) {
+    const t = todayTasks[0];
+    priority = {
+      title: t.title,
+      subtitle: `In progress · ${new Date(t.startDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${new Date(t.endDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+      cta: "View Schedule",
+      color: "#0ea5e9",
+      onPress: () => activeProject && router.push(`/project/${activeProject.id}` as any),
+    };
+  }
+
+  // Activity feed — synthesize from messages, updates, approvals
+  type ActivityItem = { id: string; icon: string; iconColor: string; text: string; time: string; ts: number };
+  const feed: ActivityItem[] = [];
+
+  if (activeProject) {
+    messages
+      .filter((m) => m.projectId === activeProject.id)
+      .slice(-3)
+      .reverse()
+      .forEach((m) => {
+        feed.push({ id: `msg-${m.id}`, icon: "chatbubble-outline", iconColor: "#0ea5e9", text: `${m.senderName}: "${m.content.slice(0, 60)}${m.content.length > 60 ? "…" : ""}"`, time: timeAgo(m.timestamp), ts: new Date(m.timestamp).getTime() });
+      });
+
+    dailyUpdates
+      .filter((u) => u.projectId === activeProject.id)
+      .slice(0, 2)
+      .forEach((u) => {
+        const photoTxt = u.photos.length > 0 ? ` · ${u.photos.length} photo${u.photos.length !== 1 ? "s" : ""}` : "";
+        feed.push({ id: `upd-${u.id}`, icon: "camera-outline", iconColor: "#22c55e", text: `${u.authorName} posted an update${photoTxt}`, time: timeAgo(u.date), ts: new Date(u.date).getTime() });
+      });
+
+    approvals
+      .filter((a) => a.projectId === activeProject.id && a.status === "approved" && a.signedName)
+      .slice(0, 1)
+      .forEach((a) => {
+        feed.push({ id: `apr-${a.id}`, icon: "create-outline", iconColor: "#22c55e", text: `Approval signed: ${a.title}`, time: timeAgo(a.signedAt ?? a.createdAt), ts: new Date(a.signedAt ?? a.createdAt).getTime() });
+      });
+  }
+
+  feed.sort((a, b) => b.ts - a.ts);
 
   return (
     <ScrollView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={[
-        styles.content,
-        {
-          paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100,
-        },
-      ]}
+      style={[s.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
       showsVerticalScrollIndicator={false}
     >
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: colors.navBackground,
-            paddingTop: Platform.OS === "web" ? insets.top + 67 : insets.top + 16,
-          },
-        ]}
-      >
-        <View style={styles.headerContent}>
-          <View>
-            <Text style={styles.greeting}>{greeting},</Text>
-            <Text style={styles.name}>{firstName}</Text>
-          </View>
-          <View style={styles.headerRight}>
-            {unreadMessages > 0 && (
-              <Pressable
-                style={styles.notificationBell}
-                onPress={() => router.push("/(tabs)/messages" as any)}
-              >
-                <Ionicons name="chatbubble-outline" size={22} color="#fff" />
-                <View style={[styles.badge, { backgroundColor: colors.primary }]}>
-                  <Text style={styles.badgeText}>{unreadMessages}</Text>
-                </View>
-              </Pressable>
-            )}
-            <View
-              style={[
-                styles.avatar,
-                { backgroundColor: roleColor },
-              ]}
-            >
-              <Text style={styles.avatarText}>
-                {user.fullName
-                  .split(" ")
-                  .map((n) => n[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </Text>
-            </View>
-          </View>
-        </View>
+      <GreetingHeader firstName={firstName} role={user.role} roleColor="#1e3a5f" paddingTop={paddingTop} />
 
-        <View style={styles.roleChipRow}>
-          <View style={[styles.roleChip, { backgroundColor: `${roleColor}25`, borderColor: `${roleColor}60` }]}>
-            <Text style={[styles.roleChipText, { color: roleColor }]}>
-              {user.role.charAt(0).toUpperCase() + user.role.slice(1)}
-            </Text>
-          </View>
-          {user.companyName && (
-            <Text style={styles.companyName}>{user.companyName}</Text>
-          )}
-        </View>
-      </View>
-
-      <View style={styles.body}>
-        {/* Quick Stats */}
-        <View style={styles.statsRow}>
-          <StatCard
-            label="Projects"
-            value={String(projects.length)}
-            icon="business-outline"
-            color={roleColor}
-          />
-          <StatCard
-            label="Pending"
-            value={String(pendingApprovals.length)}
-            icon="checkmark-circle-outline"
-            color={pendingApprovals.length > 0 ? colors.warning : colors.success}
-          />
-          <StatCard
-            label="Unread"
-            value={String(unreadMessages)}
-            icon="chatbubble-outline"
-            color={unreadMessages > 0 ? colors.primary : colors.success}
-          />
-        </View>
-
-        {/* Pending Approvals Alert */}
-        {pendingApprovals.length > 0 && (
-          <Pressable
-            style={({ pressed }) => [
-              styles.alertBanner,
-              { backgroundColor: "#fff7ed", borderColor: "#fed7aa", opacity: pressed ? 0.9 : 1 },
-            ]}
-            onPress={() => router.push("/(tabs)/approvals" as any)}
-          >
-            <Ionicons name="time-outline" size={18} color={colors.primary} />
-            <View style={styles.alertContent}>
-              <Text style={[styles.alertTitle, { color: colors.foreground }]}>
-                {pendingApprovals.length} Approval{pendingApprovals.length > 1 ? "s" : ""} Waiting
-              </Text>
-              <Text style={[styles.alertSub, { color: colors.mutedForeground }]}>
-                Review and respond to pending requests
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
-          </Pressable>
-        )}
-
-        {/* Unpaid Invoices (Client view) */}
-        {user.role === "client" && unpaidInvoices.length > 0 && (
-          <Pressable
-            style={({ pressed }) => [
-              styles.alertBanner,
-              { backgroundColor: "#fef3c7", borderColor: "#fcd34d", opacity: pressed ? 0.9 : 1 },
-            ]}
-            onPress={() => router.push("/(tabs)/finance" as any)}
-          >
-            <Ionicons name="receipt-outline" size={18} color={colors.warning} />
-            <View style={styles.alertContent}>
-              <Text style={[styles.alertTitle, { color: colors.foreground }]}>
-                {unpaidInvoices.length} Invoice{unpaidInvoices.length > 1 ? "s" : ""} Outstanding
-              </Text>
-              <Text style={[styles.alertSub, { color: colors.mutedForeground }]}>
-                View and pay open invoices
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={16} color={colors.warning} />
-          </Pressable>
-        )}
-
-        {/* Active Projects */}
-        <SectionHeader
-          title="Active Projects"
-          action="See All"
-          onAction={() => router.push("/(tabs)/projects" as any)}
-        />
-        {projects.length === 0 ? (
-          <View style={[styles.emptyState, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Ionicons name="business-outline" size={32} color={colors.mutedForeground} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No projects yet</Text>
-            <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              {user.role === "builder"
-                ? "Create your first project to get started."
-                : "You will be added to projects by your builder."}
-            </Text>
-          </View>
-        ) : (
-          projects.slice(0, 2).map((p) => <ProjectCard key={p.id} project={p} />)
-        )}
-
-        {/* Recent Activity */}
-        {recentUpdates.length > 0 && (
-          <>
-            <SectionHeader title="Recent Updates" />
-            {recentUpdates.map((update) => {
-              const project = getProjectById(update.projectId);
-              return (
+      <View style={s.body}>
+        {/* ── Project switcher ── */}
+        {projects.length > 1 && (
+          <View style={s.section}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {projects.map((p, idx) => (
                 <Pressable
-                  key={update.id}
-                  style={({ pressed }) => [
-                    styles.updateCard,
-                    {
-                      backgroundColor: colors.card,
-                      borderColor: colors.border,
-                      opacity: pressed ? 0.92 : 1,
-                    },
-                  ]}
-                  onPress={() => router.push(`/project/${update.projectId}` as any)}
+                  key={p.id}
+                  style={[builderS.pill, { backgroundColor: idx === activeProjectIndex ? "#1e3a5f" : colors.muted, borderColor: idx === activeProjectIndex ? "#3b6b9f" : colors.border }]}
+                  onPress={() => setActiveProjectIndex(idx)}
                 >
-                  <View style={styles.updateHeader}>
-                    <View
-                      style={[
-                        styles.updateAvatar,
-                        {
-                          backgroundColor:
-                            update.authorRole === "builder"
-                              ? "#1e3a5f"
-                              : update.authorRole === "contractor"
-                              ? "#0ea5e9"
-                              : "#f97316",
-                        },
-                      ]}
-                    >
-                      <Text style={styles.updateAvatarText}>
-                        {update.authorName
-                          .split(" ")
-                          .map((n) => n[0])
-                          .join("")
-                          .slice(0, 2)}
-                      </Text>
-                    </View>
-                    <View style={styles.updateInfo}>
-                      <Text style={[styles.updateAuthor, { color: colors.foreground }]}>
-                        {update.authorName}
-                      </Text>
-                      <Text style={[styles.updateProject, { color: colors.primary }]}>
-                        {project?.name}
-                      </Text>
-                    </View>
-                    <Text style={[styles.updateDate, { color: colors.mutedForeground }]}>
-                      {new Date(update.date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                    </Text>
-                  </View>
-                  <Text
-                    style={[styles.updateContent, { color: colors.foreground }]}
-                    numberOfLines={2}
-                  >
-                    {update.content}
+                  <Text style={[builderS.pillText, { color: idx === activeProjectIndex ? "#fff" : colors.mutedForeground }]} numberOfLines={1}>
+                    {p.name}
                   </Text>
                 </Pressable>
-              );
-            })}
-          </>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* ── Stat tiles ── */}
+        <View style={[s.section, builderS.statsRow]}>
+          <View style={[builderS.statTile, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[builderS.statDot, { backgroundColor: projectApprovals.length > 0 ? "#f97316" : "#22c55e" }]} />
+            <Text style={[builderS.statNum, { color: colors.foreground }]}>{projectApprovals.length}</Text>
+            <Text style={[builderS.statLabel, { color: "#64748b" }]}>Approvals</Text>
+          </View>
+          <View style={[builderS.statTile, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[builderS.statDot, { backgroundColor: projectInvoices.length > 0 ? "#f97316" : "#22c55e" }]} />
+            <Text style={[builderS.statNum, { color: colors.foreground }]}>{projectInvoices.length}</Text>
+            <Text style={[builderS.statLabel, { color: "#64748b" }]}>Unpaid</Text>
+          </View>
+          <View style={[builderS.statTile, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[builderS.statDot, { backgroundColor: todayTasks.length > 0 ? "#0ea5e9" : "#22c55e" }]} />
+            <Text style={[builderS.statNum, { color: colors.foreground }]}>{todayTasks.length}</Text>
+            <Text style={[builderS.statLabel, { color: "#64748b" }]}>Active Tasks</Text>
+          </View>
+        </View>
+
+        {/* ── Today's Priority ── */}
+        {priority ? (
+          <View style={s.section}>
+            <SectionLabel title="TODAY'S PRIORITY" />
+            <View style={[builderS.priorityCard, { backgroundColor: colors.card, borderColor: `${priority.color}50`, borderLeftColor: priority.color }]}>
+              <View style={builderS.priorityTop}>
+                <View style={[builderS.priorityDot, { backgroundColor: priority.color }]} />
+                <Text style={[builderS.priorityTitle, { color: colors.foreground }]} numberOfLines={2}>{priority.title}</Text>
+              </View>
+              <Text style={[builderS.prioritySub, { color: "#64748b" }]}>{priority.subtitle}</Text>
+              <Pressable
+                style={({ pressed }) => [builderS.priorityCta, { backgroundColor: priority!.color, opacity: pressed ? 0.85 : 1 }]}
+                onPress={priority.onPress}
+              >
+                <Text style={builderS.priorityCtaText}>{priority.cta}</Text>
+                <Ionicons name="arrow-forward" size={14} color="#fff" />
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <View style={s.section}>
+            <SectionLabel title="TODAY'S PRIORITY" />
+            <View style={[builderS.allClear, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Ionicons name="checkmark-circle" size={28} color="#22c55e" />
+              <Text style={[builderS.allClearText, { color: colors.foreground }]}>All clear — no urgent actions</Text>
+            </View>
+          </View>
+        )}
+
+        {/* ── Activity feed ── */}
+        {feed.length > 0 && (
+          <View style={s.section}>
+            <SectionLabel title="PROJECT ACTIVITY" />
+            <View style={[builderS.feedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              {feed.slice(0, 5).map((item, idx) => (
+                <View key={item.id} style={[builderS.feedRow, idx < Math.min(feed.length, 5) - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border }]}>
+                  <View style={[builderS.feedIcon, { backgroundColor: `${item.iconColor}18` }]}>
+                    <Ionicons name={item.icon as any} size={14} color={item.iconColor} />
+                  </View>
+                  <Text style={[builderS.feedText, { color: colors.foreground }]} numberOfLines={2}>{item.text}</Text>
+                  <Text style={[builderS.feedTime, { color: "#64748b" }]}>{item.time}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
         )}
       </View>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: {},
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  headerContent: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 10,
-  },
-  greeting: {
-    fontSize: 14,
-    color: "#94a3b8",
-    fontFamily: "Inter_400Regular",
-  },
-  name: {
-    fontSize: 26,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    color: "#ffffff",
-  },
-  headerRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  notificationBell: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "#1e293b",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badge: {
-    position: "absolute",
-    top: -4,
-    right: -4,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badgeText: {
-    color: "#fff",
-    fontSize: 9,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-  },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-  },
-  roleChipRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  roleChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+const builderS = StyleSheet.create({
+  pill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
     borderRadius: 20,
     borderWidth: 1,
   },
-  roleChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-  },
-  companyName: {
-    fontSize: 12,
-    color: "#64748b",
-    fontFamily: "Inter_400Regular",
-  },
-  body: {
-    padding: 16,
-  },
-  statsRow: {
-    flexDirection: "row",
-    gap: 10,
-    marginBottom: 16,
-    marginTop: 8,
-  },
-  alertBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    borderRadius: 12,
+  pillText: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  statsRow: { flexDirection: "row", gap: 10 },
+  statTile: {
+    flex: 1,
+    borderRadius: 14,
     borderWidth: 1,
-    gap: 12,
-    marginBottom: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    gap: 4,
+    alignItems: "flex-start",
   },
-  alertContent: { flex: 1 },
-  alertTitle: {
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
-    marginBottom: 1,
-  },
-  alertSub: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  emptyState: {
+  statDot: { width: 8, height: 8, borderRadius: 4, marginBottom: 4 },
+  statNum: { fontSize: 24, fontWeight: "700", fontFamily: "Inter_700Bold" },
+  statLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  priorityCard: {
     borderRadius: 16,
-    padding: 28,
     borderWidth: 1,
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 20,
+    borderLeftWidth: 4,
+    padding: 18,
+    gap: 10,
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
+  priorityTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  priorityDot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
+  priorityTitle: { flex: 1, fontSize: 16, fontWeight: "700", fontFamily: "Inter_700Bold", lineHeight: 22 },
+  prioritySub: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  priorityCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 10,
     marginTop: 4,
   },
-  emptyText: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    textAlign: "center",
-    lineHeight: 18,
-  },
-  updateCard: {
+  priorityCtaText: { color: "#fff", fontSize: 13, fontWeight: "700", fontFamily: "Inter_700Bold" },
+  allClear: {
     borderRadius: 14,
-    padding: 14,
     borderWidth: 1,
-    marginBottom: 10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  updateHeader: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
+    padding: 18,
+  },
+  allClearText: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  feedCard: { borderRadius: 16, borderWidth: 1, overflow: "hidden" },
+  feedRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     gap: 10,
-    marginBottom: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  updateAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  feedIcon: { width: 28, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  feedText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 18 },
+  feedTime: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONTRACTOR HOME
+// ═══════════════════════════════════════════════════════════════════════════════
+
+function ContractorHome() {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const { getUserProjects, scheduleItems, messages, dailyUpdates, getProjectById } = useAppData();
+
+  if (!user) return null;
+
+  const firstName = user.fullName.split(/[& ,]/)[0];
+  const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
+  const projects = getUserProjects(user.id, user.role);
+  const projectIds = new Set(projects.map((p) => p.id));
+
+  const myScheduleItems = scheduleItems
+    .filter((s) => projectIds.has(s.projectId))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+
+  const todayTask = myScheduleItems.find((s) => s.status === "in_progress" || isToday(s.startDate) || isToday(s.endDate));
+  const upNext = myScheduleItems.filter((s) => s.status === "upcoming" && s !== todayTask).slice(0, 2);
+
+  // New from builder — recent messages/updates from builder role, unread
+  const builderMessages = messages
+    .filter((m) => projectIds.has(m.projectId) && m.senderRole === "builder")
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+    .slice(0, 2);
+
+  const builderUpdates = dailyUpdates
+    .filter((u) => projectIds.has(u.projectId) && u.authorRole === "builder" && u.isOfficialUpdate)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 1);
+
+  const hasNewFromBuilder = builderMessages.length > 0 || builderUpdates.length > 0;
+
+  return (
+    <ScrollView
+      style={[s.container, { backgroundColor: colors.background }]}
+      contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
+      showsVerticalScrollIndicator={false}
+    >
+      <GreepingHeader firstName={firstName} role={user.role} roleColor="#0ea5e9" paddingTop={paddingTop} />
+
+      <View style={s.body}>
+        {/* ── Today's Task ── */}
+        <View style={s.section}>
+          <SectionLabel title="TODAY'S TASK" />
+          {todayTask ? (
+            <Pressable
+              style={({ pressed }) => [contrS.taskCard, { backgroundColor: colors.navBackground, opacity: pressed ? 0.96 : 1 }]}
+              onPress={() => router.push(`/project/${todayTask.projectId}` as any)}
+            >
+              <View style={[contrS.taskStatus, { backgroundColor: "#0ea5e920" }]}>
+                <View style={contrS.taskDot} />
+                <Text style={contrS.taskStatusText}>IN PROGRESS</Text>
+              </View>
+              <Text style={contrS.taskName}>{todayTask.title}</Text>
+              {getProjectById(todayTask.projectId) && (
+                <Text style={contrS.taskProject}>{getProjectById(todayTask.projectId)!.name}</Text>
+              )}
+              {getProjectById(todayTask.projectId) && (
+                <View style={contrS.taskAddressRow}>
+                  <Ionicons name="location-outline" size={13} color="#64748b" />
+                  <Text style={contrS.taskAddress} numberOfLines={1}>
+                    {getProjectById(todayTask.projectId)!.address}
+                  </Text>
+                </View>
+              )}
+              <View style={contrS.taskDates}>
+                <Ionicons name="calendar-outline" size={13} color="#0ea5e9" />
+                <Text style={contrS.taskDatesText}>
+                  {new Date(todayTask.startDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                  {" – "}
+                  {new Date(todayTask.endDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                </Text>
+              </View>
+            </Pressable>
+          ) : (
+            <View style={[contrS.taskCard, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, alignItems: "center", paddingVertical: 36 }]}>
+              <Ionicons name="calendar-outline" size={36} color="#334155" />
+              <Text style={contrS.noTaskTitle}>No tasks scheduled today</Text>
+              <Text style={contrS.noTaskSub}>Check back tomorrow or view the full schedule</Text>
+            </View>
+          )}
+        </View>
+
+        {/* ── Up Next ── */}
+        {upNext.length > 0 && (
+          <View style={s.section}>
+            <SectionLabel title="UP NEXT" />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {upNext.map((task) => {
+                const proj = getProjectById(task.projectId);
+                return (
+                  <Pressable
+                    key={task.id}
+                    style={({ pressed }) => [contrS.upNextCard, { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.9 : 1 }]}
+                    onPress={() => router.push(`/project/${task.projectId}` as any)}
+                  >
+                    <Text style={[contrS.upNextTitle, { color: colors.foreground }]} numberOfLines={2}>{task.title}</Text>
+                    {proj && <Text style={contrS.upNextProject} numberOfLines={1}>{proj.name}</Text>}
+                    <Text style={contrS.upNextDate}>
+                      {new Date(task.startDate).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* ── New from Builder ── */}
+        {hasNewFromBuilder && (
+          <View style={s.section}>
+            <SectionLabel title="NEW FROM BUILDER" />
+            <View style={{ gap: 8 }}>
+              {builderUpdates.map((u) => (
+                <Pressable
+                  key={u.id}
+                  style={({ pressed }) => [contrS.fromBuilderCard, { backgroundColor: colors.card, borderColor: "#1e3a5f40", opacity: pressed ? 0.9 : 1 }]}
+                  onPress={() => router.push(`/project/${u.projectId}` as any)}
+                >
+                  <View style={[contrS.builderIconBox, { backgroundColor: "#1e3a5f20" }]}>
+                    <Ionicons name="newspaper-outline" size={16} color="#1e3a5f" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[contrS.builderTitle, { color: colors.foreground }]} numberOfLines={1}>{u.title ?? "Builder update"}</Text>
+                    <Text style={[contrS.builderMeta, { color: "#64748b" }]}>{timeAgo(u.date)} · {u.photos.length} photo{u.photos.length !== 1 ? "s" : ""}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={14} color="#475569" />
+                </Pressable>
+              ))}
+              {builderMessages.map((m) => (
+                <Pressable
+                  key={m.id}
+                  style={({ pressed }) => [contrS.fromBuilderCard, { backgroundColor: colors.card, borderColor: "#1e3a5f40", opacity: pressed ? 0.9 : 1 }]}
+                  onPress={() => router.push(`/project/${m.projectId}/messages` as any)}
+                >
+                  <View style={[contrS.builderIconBox, { backgroundColor: "#0ea5e915" }]}>
+                    <Ionicons name="chatbubble-outline" size={16} color="#0ea5e9" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[contrS.builderTitle, { color: colors.foreground }]} numberOfLines={1}>
+                      {m.content.slice(0, 55)}{m.content.length > 55 ? "…" : ""}
+                    </Text>
+                    <Text style={[contrS.builderMeta, { color: "#64748b" }]}>{m.senderName} · {timeAgo(m.timestamp)}</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={14} color="#475569" />
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
+
+// Fix typo in contractor greeting component call
+function GreepingHeader(props: Parameters<typeof GreetingHeader>[0]) {
+  return <GreetingHeader {...props} />;
+}
+
+const contrS = StyleSheet.create({
+  taskCard: {
+    borderRadius: 20,
+    padding: 22,
+  },
+  taskStatus: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    marginBottom: 14,
   },
-  updateAvatarText: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
+  taskDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#0ea5e9" },
+  taskStatusText: { fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#0ea5e9", letterSpacing: 0.8 },
+  taskName: { fontSize: 22, fontWeight: "700", fontFamily: "Inter_700Bold", color: "#fff", marginBottom: 5 },
+  taskProject: { fontSize: 13, color: "#94a3b8", fontFamily: "Inter_500Medium", marginBottom: 8 },
+  taskAddressRow: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 14 },
+  taskAddress: { fontSize: 12, color: "#64748b", fontFamily: "Inter_400Regular", flex: 1 },
+  taskDates: { flexDirection: "row", alignItems: "center", gap: 6 },
+  taskDatesText: { fontSize: 13, color: "#0ea5e9", fontFamily: "Inter_500Medium" },
+  noTaskTitle: { fontSize: 16, fontWeight: "600", fontFamily: "Inter_600SemiBold", color: "#94a3b8", marginTop: 12 },
+  noTaskSub: { fontSize: 13, fontFamily: "Inter_400Regular", color: "#475569", textAlign: "center", marginTop: 5, lineHeight: 18 },
+  upNextCard: {
+    width: 165,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    gap: 5,
   },
-  updateInfo: { flex: 1 },
-  updateAuthor: {
-    fontSize: 13,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
+  upNextTitle: { fontSize: 14, fontWeight: "600", fontFamily: "Inter_600SemiBold", lineHeight: 19 },
+  upNextProject: { fontSize: 11, color: "#64748b", fontFamily: "Inter_400Regular" },
+  upNextDate: { fontSize: 13, fontFamily: "Inter_500Medium", color: "#0ea5e9", marginTop: 4 },
+  fromBuilderCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
   },
-  updateProject: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-  },
-  updateDate: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  updateContent: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 18,
-  },
+  builderIconBox: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  builderTitle: { fontSize: 13, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
+  builderMeta: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ROOT
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export default function HomeScreen() {
+  const { user } = useAuth();
+  if (!user) return null;
+
+  if (user.role === "client") return <ClientHome />;
+  if (user.role === "builder") return <BuilderHome />;
+  return <ContractorHome />;
+}
+
+const s = StyleSheet.create({
+  container: { flex: 1 },
+  body: { paddingHorizontal: 20, paddingTop: 24 },
+  section: { marginBottom: 28 },
 });

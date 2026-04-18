@@ -1,0 +1,40 @@
+Redesign the home screen for all three role types to be cleaner, less cluttered, and more focused. Follow these exact layouts:
+
+CLIENT HOME SCREEN
+Remove the 3-stat card row (Projects / Pending / Unread) entirely. Replace the whole home screen with this layout from top to bottom:
+
+Greeting header: "Good morning, [Name]" in large bold text, role badge below it
+One large hero project card taking up significant screen space showing: project name, full address, current phase (e.g. "Currently: Framing"), a thick orange progress bar with percentage, and "Last updated 2 hours ago" in small grey text. This card should feel premium, not like a list item.
+Below the card, only show alerts that require CLIENT ACTION — if there are no pending approvals or unpaid invoices, show nothing in this space. If there are, show a single clean banner (not multiple stacked cards) that says the most urgent one, e.g. "You have a change order waiting · $2,400 · Tap to review". Only one banner at a time, prioritized by urgency.
+A "Latest Update from Site" section at the bottom — one single most-recent daily log entry with a photo thumbnail, who posted it, and the time. Tap to expand. No feed, just the latest one.
+Remove the floating action button from the client view entirely.
+
+
+BUILDER HOME SCREEN
+The builder manages everything so they need a command center feel, but still clean. Layout:
+
+Greeting header with name and "Builder" badge
+A compact project switcher row if multiple projects exist — small pill-shaped buttons to switch context. Only show project name, no other details in the pill.
+Three slim stat tiles in a row for the ACTIVE project only: Open Approvals, Unpaid Invoices, Tasks Due Today — each with a number and a color dot (orange = needs attention, green = clear). No icons, just clean numbers.
+A "Today's Priority" card — one single most urgent action highlighted in a large card with a clear CTA button. Logic: if there's an unsigned change order, show that. If invoices are overdue, show that. If schedule has tasks due today, show that. Pick the single most important one.
+A scrollable "Project Activity" feed below — recent events across the project (new message, contractor checked in, approval signed, photo uploaded) shown as a simple timeline list with timestamps. Keep it minimal — just an icon, one line of text, and time.
+
+
+CONTRACTOR HOME SCREEN
+Contractors need the simplest screen of all — they just need to know what to do today. Layout:
+
+Greeting header with name and "Contractor" badge
+One large "Today's Task" card — shows the single task assigned for today from the schedule: task name, project name, location/address, start time. If nothing is scheduled today, show "No tasks scheduled today" with a calm empty state illustration.
+Below that, a slim "Up Next" row showing the next 2 upcoming tasks in a compact 2-card horizontal scroll — just task name and date.
+A "New from Builder" section — shows only unread messages or updates from the builder/GC. If none, hide this section entirely. No empty state needed.
+Remove invoices, approvals, and project management elements from the contractor home entirely — those live in their respective tabs.
+
+
+Global rules for all three home screens:
+
+Maximum 4 sections per home screen, no exceptions
+No stacked alert banners — maximum 1 alert visible at a time
+Remove all badges/counts from the home screen body (they live on the tab bar icons instead)
+Use generous white space between sections — padding between sections should feel almost too much
+Section titles should be small, muted grey, uppercase — they should not compete with content
+Every screen should have one obvious "next action" that stands out visually above everything else
