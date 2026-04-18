@@ -3,19 +3,6 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { UpdatePhoto, UpdateCategory } from "@/context/AppDataContext";
 
-const CATEGORY_ICONS: Record<UpdateCategory, string> = {
-  framing: "construct-outline",
-  electrical: "flash-outline",
-  plumbing: "water-outline",
-  finishing: "brush-outline",
-  issue: "warning-outline",
-  milestone: "trophy-outline",
-  general: "camera-outline",
-  hvac: "thermometer-outline",
-  roofing: "home-outline",
-  foundation: "layers-outline",
-};
-
 // ─── Small thumb (used in chat / pinned photos) ────────────────────────────────
 
 interface PhotoThumbProps {
@@ -46,38 +33,36 @@ const thumbS = StyleSheet.create({
   label: { fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 11 },
 });
 
-// ─── Single large photo block ────────────────────────────────────────────────
+// ─── Single large photo block — plain solid colour, no icon/text ─────────────
 
 function PhotoBlock({ photo, height, borderRadius }: { photo: UpdatePhoto; height: number; borderRadius?: number }) {
-  const icon = photo.category ? CATEGORY_ICONS[photo.category] ?? "camera-outline" : "camera-outline";
   return (
-    <View style={[blockS.block, { height, backgroundColor: `${photo.color}28`, borderColor: `${photo.color}50`, borderRadius: borderRadius ?? 10 }]}>
-      <Ionicons name={icon as any} size={36} color={`${photo.color}cc`} />
-      {photo.label && (
-        <Text style={[blockS.label, { color: `${photo.color}cc` }]} numberOfLines={1}>{photo.label}</Text>
-      )}
-    </View>
+    <View
+      style={[
+        blockS.block,
+        {
+          height,
+          backgroundColor: `${photo.color}38`,
+          borderRadius: borderRadius ?? 10,
+        },
+      ]}
+    />
   );
 }
 
 const blockS = StyleSheet.create({
   block: {
     flex: 1,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
     overflow: "hidden",
   },
-  label: { fontSize: 11, fontFamily: "Inter_500Medium", textAlign: "center", paddingHorizontal: 8 },
 });
 
 // ─── Large photo grid (the main feed component) ──────────────────────────────
 //
-//  1 photo  → full width, 200px tall
-//  2 photos → side by side, 150px tall
-//  3 photos → row of 2 + one full-width below
-//  4 photos → 2×2 grid
+//  1 photo  → full width, 220px tall
+//  2 photos → side by side, 160px tall
+//  3 photos → row of 2 (150px) + one full-width below (150px)
+//  4 photos → 2×2 grid, 150px per cell
 
 export function LargePhotoGrid({
   photos,
@@ -94,7 +79,7 @@ export function LargePhotoGrid({
   if (visible.length === 1) {
     return (
       <View style={gridS.root}>
-        <PhotoBlock photo={visible[0]} height={200} borderRadius={12} />
+        <PhotoBlock photo={visible[0]} height={220} borderRadius={12} />
       </View>
     );
   }
@@ -102,8 +87,8 @@ export function LargePhotoGrid({
   if (visible.length === 2) {
     return (
       <View style={[gridS.root, gridS.row]}>
-        <PhotoBlock photo={visible[0]} height={150} borderRadius={10} />
-        <PhotoBlock photo={visible[1]} height={150} borderRadius={10} />
+        <PhotoBlock photo={visible[0]} height={160} borderRadius={10} />
+        <PhotoBlock photo={visible[1]} height={160} borderRadius={10} />
       </View>
     );
   }
@@ -112,10 +97,10 @@ export function LargePhotoGrid({
     return (
       <View style={[gridS.root, { gap: 4 }]}>
         <View style={gridS.row}>
-          <PhotoBlock photo={visible[0]} height={140} borderRadius={10} />
-          <PhotoBlock photo={visible[1]} height={140} borderRadius={10} />
+          <PhotoBlock photo={visible[0]} height={150} borderRadius={10} />
+          <PhotoBlock photo={visible[1]} height={150} borderRadius={10} />
         </View>
-        <PhotoBlock photo={visible[2]} height={130} borderRadius={10} />
+        <PhotoBlock photo={visible[2]} height={150} borderRadius={10} />
       </View>
     );
   }
@@ -124,15 +109,15 @@ export function LargePhotoGrid({
   return (
     <View style={[gridS.root, { gap: 4 }]}>
       <View style={gridS.row}>
-        <PhotoBlock photo={visible[0]} height={130} borderRadius={10} />
-        <PhotoBlock photo={visible[1]} height={130} borderRadius={10} />
+        <PhotoBlock photo={visible[0]} height={150} borderRadius={10} />
+        <PhotoBlock photo={visible[1]} height={150} borderRadius={10} />
       </View>
       <View style={gridS.row}>
         <View style={{ flex: 1, position: "relative" }}>
-          <PhotoBlock photo={visible[2]} height={130} borderRadius={10} />
+          <PhotoBlock photo={visible[2]} height={150} borderRadius={10} />
         </View>
         <View style={{ flex: 1, position: "relative" }}>
-          <PhotoBlock photo={visible[3]} height={130} borderRadius={10} />
+          <PhotoBlock photo={visible[3]} height={150} borderRadius={10} />
           {extra > 0 && (
             <View style={gridS.moreOverlay}>
               <Text style={gridS.moreText}>+{extra}</Text>

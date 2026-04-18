@@ -1,4 +1,5 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   Alert,
@@ -81,12 +82,7 @@ function UpdateCard({
     .slice(0, 2);
 
   return (
-    <View
-      style={[
-        ucS.card,
-        { backgroundColor: colors.card, borderColor: colors.border, borderLeftColor: "#f97316", borderLeftWidth: 4 },
-      ]}
-    >
+    <View style={[ucS.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
       {/* ── Category banner ── */}
       <View style={[ucS.catBanner, { backgroundColor: `${cat.color}18` }]}>
         <Ionicons name={cat.icon as any} size={12} color={cat.color} />
@@ -139,6 +135,19 @@ function UpdateCard({
             </Text>
           </View>
         )}
+
+        {/* ── Reply in Chat pill ── */}
+        <Pressable
+          style={({ pressed }) => [ucS.replyBtn, { borderColor: colors.border, opacity: pressed ? 0.7 : 1 }]}
+          onPress={() =>
+            router.push(
+              `/project/${update.projectId}/update-thread?updateId=${update.id}` as any
+            )
+          }
+        >
+          <Ionicons name="chatbubble-outline" size={13} color={colors.mutedForeground} />
+          <Text style={[ucS.replyBtnText, { color: colors.mutedForeground }]}>Reply in Chat</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -801,5 +810,20 @@ const ucS = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Inter_400Regular",
     flex: 1,
+  },
+  replyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  replyBtnText: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+    fontWeight: "500",
   },
 });
