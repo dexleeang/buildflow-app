@@ -6,7 +6,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Redirect, Stack } from "expo-router";
+import { Redirect, Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -23,8 +23,20 @@ const queryClient = new QueryClient();
 
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
+  const segments = useSegments();
 
   if (isLoading) return null;
+
+  const inOnboarding = segments[0] === "onboarding";
+  const inTabs = segments[0] === "(tabs)";
+
+  if (!user && !inOnboarding) {
+    return <Redirect href="/onboarding" />;
+  }
+
+  if (user && inOnboarding) {
+    return <Redirect href="/(tabs)" />;
+  }
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -36,18 +48,6 @@ function RootLayoutNav() {
       <Stack.Screen name="project/[id]/messages" />
     </Stack>
   );
-}
-
-function AuthGate() {
-  const { user, isLoading } = useAuth();
-
-  if (isLoading) return null;
-
-  if (!user) {
-    return <Redirect href="/onboarding" />;
-  }
-
-  return <Redirect href="/(tabs)" />;
 }
 
 export default function RootLayout() {

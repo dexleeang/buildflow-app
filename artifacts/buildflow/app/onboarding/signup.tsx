@@ -15,6 +15,59 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth, type UserRole } from "@/context/AuthContext";
 
+interface FieldProps {
+  label: string;
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder?: string;
+  keyboardType?: any;
+  secureTextEntry?: boolean;
+  required?: boolean;
+  right?: React.ReactNode;
+  roleColor: string;
+  colors: ReturnType<typeof useColors>;
+}
+
+function Field({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  keyboardType,
+  secureTextEntry,
+  required,
+  right,
+  roleColor,
+  colors,
+}: FieldProps) {
+  return (
+    <View style={styles.fieldGroup}>
+      <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
+        {label}
+        {required && <Text style={{ color: roleColor }}> *</Text>}
+      </Text>
+      <View
+        style={[
+          styles.inputContainer,
+          { borderColor: colors.border, backgroundColor: colors.card },
+        ]}
+      >
+        <TextInput
+          style={[styles.input, { color: colors.foreground }]}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={colors.mutedForeground}
+          keyboardType={keyboardType}
+          secureTextEntry={secureTextEntry}
+          autoCapitalize="none"
+        />
+        {right}
+      </View>
+    </View>
+  );
+}
+
 export default function SignupScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -61,51 +114,6 @@ export default function SignupScreen() {
     }
   };
 
-  const Field = ({
-    label,
-    value,
-    onChangeText,
-    placeholder,
-    keyboardType,
-    secureTextEntry,
-    required,
-    right,
-  }: {
-    label: string;
-    value: string;
-    onChangeText: (v: string) => void;
-    placeholder?: string;
-    keyboardType?: any;
-    secureTextEntry?: boolean;
-    required?: boolean;
-    right?: React.ReactNode;
-  }) => (
-    <View style={styles.fieldGroup}>
-      <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>
-        {label}
-        {required && <Text style={{ color: colors.primary }}> *</Text>}
-      </Text>
-      <View
-        style={[
-          styles.inputContainer,
-          { borderColor: colors.border, backgroundColor: colors.card },
-        ]}
-      >
-        <TextInput
-          style={[styles.input, { color: colors.foreground }]}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={colors.mutedForeground}
-          keyboardType={keyboardType}
-          secureTextEntry={secureTextEntry}
-          autoCapitalize="none"
-        />
-        {right}
-      </View>
-    </View>
-  );
-
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View
@@ -150,6 +158,8 @@ export default function SignupScreen() {
           onChangeText={(v) => setForm((f) => ({ ...f, fullName: v }))}
           placeholder="Jane Smith"
           required
+          roleColor={roleColor}
+          colors={colors}
         />
         <Field
           label="Email Address"
@@ -158,6 +168,8 @@ export default function SignupScreen() {
           placeholder="jane@example.com"
           keyboardType="email-address"
           required
+          roleColor={roleColor}
+          colors={colors}
         />
         <Field
           label="Phone Number"
@@ -165,6 +177,8 @@ export default function SignupScreen() {
           onChangeText={(v) => setForm((f) => ({ ...f, phone: v }))}
           placeholder="+1 555-0100"
           keyboardType="phone-pad"
+          roleColor={roleColor}
+          colors={colors}
         />
         <Field
           label="Username"
@@ -172,6 +186,8 @@ export default function SignupScreen() {
           onChangeText={(v) => setForm((f) => ({ ...f, username: v }))}
           placeholder="janesmith"
           required
+          roleColor={roleColor}
+          colors={colors}
         />
         <Field
           label="Password"
@@ -180,6 +196,8 @@ export default function SignupScreen() {
           placeholder="Create a strong password"
           secureTextEntry={!showPassword}
           required
+          roleColor={roleColor}
+          colors={colors}
           right={
             <Pressable onPress={() => setShowPassword((s) => !s)}>
               <Ionicons
@@ -196,6 +214,8 @@ export default function SignupScreen() {
             value={form.companyName}
             onChangeText={(v) => setForm((f) => ({ ...f, companyName: v }))}
             placeholder="Your company name"
+            roleColor={roleColor}
+            colors={colors}
           />
         )}
         <Field
@@ -203,6 +223,8 @@ export default function SignupScreen() {
           value={form.inviteCode}
           onChangeText={(v) => setForm((f) => ({ ...f, inviteCode: v }))}
           placeholder="e.g. PROJ-ABC123"
+          roleColor={roleColor}
+          colors={colors}
         />
 
         <Pressable
