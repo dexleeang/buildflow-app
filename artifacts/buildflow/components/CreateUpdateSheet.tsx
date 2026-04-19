@@ -6,6 +6,7 @@ import {
   Image,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -78,32 +79,44 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
 
   const handleTakePhoto = async () => {
     setShowPhotoSheet(false);
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status === "denied") {
-      Alert.alert("Camera Access Required", "Go to Settings > BuildFlow > Camera to enable it.", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Open Settings", onPress: () => Linking.openSettings() },
-      ]);
-      return;
+    if (Platform.OS !== "web") {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status === "denied") {
+        Alert.alert("Camera Access Required", "Go to Settings > BuildFlow > Camera to enable it.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ]);
+        return;
+      }
+      if (status !== "granted") return;
     }
-    if (status !== "granted") return;
-    const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
-    if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
+    try {
+      const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
+      if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
+    } catch {
+      Alert.alert("Camera Unavailable", "Unable to open the camera. Try choosing from your photo library instead.");
+    }
   };
 
   const handleLibrary = async () => {
     setShowPhotoSheet(false);
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status === "denied") {
-      Alert.alert("Photo Library Required", "Go to Settings > BuildFlow > Photos to enable it.", [
-        { text: "Cancel", style: "cancel" },
-        { text: "Open Settings", onPress: () => Linking.openSettings() },
-      ]);
-      return;
+    if (Platform.OS !== "web") {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status === "denied") {
+        Alert.alert("Photo Library Required", "Go to Settings > BuildFlow > Photos to enable it.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ]);
+        return;
+      }
+      if (status !== "granted") return;
     }
-    if (status !== "granted") return;
-    const result = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
-    if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
+      if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
+    } catch {
+      Alert.alert("Unable to Open Library", "Could not open the photo library. Please try again.");
+    }
   };
 
   const canPost = photos[0] != null && category != null;

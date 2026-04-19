@@ -1,8 +1,9 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
 } from "react-native";
 import { useColors } from "@/hooks/useColors";
 import type { Approval } from "@/context/AppDataContext";
+import { SignaturePad, type SignaturePadHandle } from "./SignaturePad";
 
 interface Props {
   visible: boolean;
@@ -26,17 +28,23 @@ const fmt = (n: number) =>
 
 export function SignatureApprovalModal({ visible, approval, onClose, onSign, onDecline }: Props) {
   const colors = useColors();
-  const [signedName, setSignedName] = useState("");
+  const [typedName, setTypedName] = useState("");
   const [comment, setComment] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [sigEmpty, setSigEmpty] = useState(true);
   const [success, setSuccess] = useState(false);
+  const padRef = useRef<SignaturePadHandle>({ clear: () => {}, isEmpty: () => true });
   const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
+  const canSign = agreed && typedName.trim().length > 0 && !sigEmpty;
+
   const reset = () => {
-    setSignedName("");
+    setTypedName("");
     setComment("");
     setAgreed(false);
+    setSigEmpty(true);
     setSuccess(false);
+    padRef.current?.clear();
   };
 
   const handleClose = () => {
@@ -45,8 +53,12 @@ export function SignatureApprovalModal({ visible, approval, onClose, onSign, onD
   };
 
   const handleSign = () => {
-    if (!signedName.trim()) {
-      Alert.alert("Required", "Please type your full name to sign.");
+    if (!typedName.trim()) {
+      Alert.alert("Required", "Please type your full name to confirm your identity.");
+      return;
+    }
+    if (sigEmpty) {
+      Alert.alert("Required", "Please draw your signature in the box above.");
       return;
     }
     if (!agreed) {
@@ -55,7 +67,7 @@ export function SignatureApprovalModal({ visible, approval, onClose, onSign, onD
     }
     setSuccess(true);
     setTimeout(() => {
-      onSign(signedName.trim(), comment.trim());
+      onSign(typedName.trim(), comment.trim());
       reset();
     }, 1800);
   };
@@ -158,21 +170,34 @@ export function SignatureApprovalModal({ visible, approval, onClose, onSign, onD
                 </Text>
               </Pressable>
 
-              {/* Signature */}
+              {/* Signature pad */}
               <View style={[styles.sigSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Text style={[styles.sigLabel, { color: colors.mutedForeground }]}>
-                  TYPE YOUR FULL NAME AS YOUR LEGAL E-SIGNATURE
+                  DRAW YOUR SIGNATURE <Text style={{ color: "#f97316" }}>*</Text>
                 </Text>
-                <View style={[styles.sigBox, { borderColor: agreed ? "#f97316" : colors.border, backgroundColor: colors.background }]}>
+                <SigPadWrapper
+                  agreed={agreed}
+                  colors={colors}
+                  padRef={padRef}
+                  onChangeEmpty={setSigEmpty}
+                />
+
+                {/* Full name confirmation */}
+                <Text style={[styles.sigLabel, { color: colors.mutedForeground, marginTop: 12 }]}>
+                  CONFIRM FULL NAME <Text style={{ color: "#f97316" }}>*</Text>
+                </Text>
+                <View style={[styles.nameBox, { borderColor: agreed ? "#f97316" : colors.border, backgroundColor: colors.background }]}>
                   <TextInput
-                    style={[styles.sigInput, { color: "#f97316", fontStyle: "italic" }]}
-                    placeholder="Your full legal name"
+                    style={[styles.nameInput, { color: colors.foreground }]}
+                    placeholder="Type your full legal name"
                     placeholderTextColor={colors.mutedForeground}
-                    value={signedName}
-                    onChangeText={setSignedName}
+                    value={typedName}
+                    onChangeText={setTypedName}
                     autoCapitalize="words"
+                    autoCorrect={false}
                   />
                 </View>
+
                 <View style={[styles.sigMeta, { borderTopColor: colors.border }]}>
                   <Ionicons name="calendar-outline" size={12} color={colors.mutedForeground} />
                   <Text style={[styles.sigMetaText, { color: colors.mutedForeground }]}>Date: {today}</Text>
@@ -208,12 +233,12 @@ export function SignatureApprovalModal({ visible, approval, onClose, onSign, onD
                 <Pressable
                   style={({ pressed }) => [
                     styles.signBtn,
-                    { backgroundColor: agreed && signedName.trim() ? "#22c55e" : colors.muted, opacity: pressed ? 0.85 : 1 },
+                    { backgroundColor: canSign ? "#22c55e" : colors.muted, opacity: pressed ? 0.85 : 1 },
                   ]}
                   onPress={handleSign}
                 >
-                  <Ionicons name="create-outline" size={16} color={agreed && signedName.trim() ? "#fff" : colors.mutedForeground} />
-                  <Text style={[styles.signBtnText, { color: agreed && signedName.trim() ? "#fff" : colors.mutedForeground }]}>
+                  <Ionicons name="create-outline" size={16} color={canSign ? "#fff" : colors.mutedForeground} />
+                  <Text style={[styles.signBtnText, { color: canSign ? "#fff" : colors.mutedForeground }]}>
                     Sign & Approve
                   </Text>
                 </Pressable>
@@ -228,6 +253,33 @@ export function SignatureApprovalModal({ visible, approval, onClose, onSign, onD
   );
 }
 
+function SigPadWrapper({
+  agreed, colors, padRef, onChangeEmpty,
+}: {
+  agreed: boolean;
+  colors: ReturnType<typeof useColors>;
+  padRef: React.MutableRefObject<SignaturePadHandle>;
+  onChangeEmpty: (empty: boolean) => void;
+}) {
+  const [padWidth, setPadWidth] = useState(0);
+  return (
+    <View
+      onLayout={(e) => setPadWidth(e.nativeEvent.layout.width)}
+      style={[styles.padOuter, { borderColor: agreed ? "#f97316" : colors.border }]}
+    >
+      {padWidth > 0 && (
+        <SignaturePad
+          width={padWidth}
+          height={120}
+          strokeColor={agreed ? "#f97316" : colors.mutedForeground}
+          padRef={padRef}
+          onChangeEmpty={onChangeEmpty}
+        />
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
@@ -237,7 +289,7 @@ const styles = StyleSheet.create({
   sheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    maxHeight: "92%",
+    maxHeight: "94%",
     paddingHorizontal: 20,
     paddingTop: 12,
   },
@@ -338,19 +390,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 14,
     marginBottom: 12,
-    gap: 10,
+    gap: 6,
   },
   sigLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8 },
-  sigBox: {
+  padOuter: {
     borderRadius: 10,
     borderWidth: 1.5,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    minHeight: 56,
-    justifyContent: "center",
+    overflow: "hidden",
   },
-  sigInput: {
-    fontSize: 22,
+  nameBox: {
+    borderRadius: 10,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  nameInput: {
+    fontSize: 16,
     fontFamily: "Inter_400Regular",
   },
   sigMeta: {
@@ -358,7 +413,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 5,
     borderTopWidth: 1,
-    paddingTop: 8,
+    paddingTop: 10,
+    marginTop: 4,
   },
   sigMetaText: { fontSize: 11, fontFamily: "Inter_400Regular" },
   sigDot: { width: 3, height: 3, borderRadius: 1.5, marginHorizontal: 2 },
