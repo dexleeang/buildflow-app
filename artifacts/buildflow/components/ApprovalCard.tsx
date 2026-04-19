@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -16,6 +16,7 @@ import { useAppData } from "@/context/AppDataContext";
 interface ApprovalCardProps {
   approval: Approval;
   canAct?: boolean;
+  viewerRole?: string;
   onApprove?: (id: string) => void;
   onReject?: (id: string) => void;
   loading?: boolean;
@@ -24,13 +25,20 @@ interface ApprovalCardProps {
 export function ApprovalCard({
   approval,
   canAct,
+  viewerRole,
   onApprove,
   onReject,
   loading,
 }: ApprovalCardProps) {
   const colors = useColors();
-  const { signApproval } = useAppData();
+  const { signApproval, markApprovalViewed, getApprovalViewedAt } = useAppData();
   const [sigModalOpen, setSigModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (viewerRole === "client" && approval.status === "pending") {
+      markApprovalViewed(approval.id);
+    }
+  }, [approval.id, viewerRole, approval.status]);
 
   const formatCurrency = (amount: number) =>
     new Intl.NumberFormat("en-US", {
@@ -46,7 +54,12 @@ export function ApprovalCard({
       year: "numeric",
     });
 
+  const formatTime = (ts: number) =>
+    new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
   const isSigned = !!approval.signedName && approval.status === "approved";
+  const viewedAt = getApprovalViewedAt(approval.id);
+  const showReceipt = approval.status === "pending" && viewerRole !== "client";
 
   return (
     <>
@@ -84,7 +97,17 @@ export function ApprovalCard({
               {approval.title}
             </Text>
           </View>
-          <StatusBadge status={approval.status} size="sm" />
+          <View style={{ alignItems: "flex-end", gap: 6 }}>
+            <StatusBadge status={approval.status} size="sm" />
+            {showReceipt && (
+              <View style={styles.receiptRow}>
+                <View style={[styles.receiptDot, { backgroundColor: viewedAt ? "#22c55e" : "#64748b" }]} />
+                <Text style={[styles.receiptText, { color: viewedAt ? "#22c55e" : "#64748b" }]}>
+                  {viewedAt ? `Viewed · ${formatTime(viewedAt)}` : "Not yet viewed"}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
 
         {approval.description && (
@@ -212,6 +235,20 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_600SemiBold",
     flex: 1,
     lineHeight: 20,
+  },
+  receiptRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  receiptDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  receiptText: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
   },
   description: {
     fontSize: 13,

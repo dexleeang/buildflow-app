@@ -1,18 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
 import React, { useState } from "react";
 import {
-  Alert,
-  Image,
-  Linking,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAppData, type DailyUpdate, type UpdateCategory, type Message } from "@/context/AppDataContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
+import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
 
 const UPDATE_CATEGORIES: { key: UpdateCategory; label: string; icon: string; color: string }[] = [
   { key: "framing", label: "Framing", icon: "construct-outline", color: "#b45309" },
@@ -222,7 +217,8 @@ export default function ProjectDetailScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, archived: archivedParam } = useLocalSearchParams<{ id: string; archived?: string }>();
+  const isArchived = archivedParam === "1";
   const {
     getProjectById,
     getProjectSchedule,
@@ -232,7 +228,6 @@ export default function ProjectDetailScreen() {
     getProjectInvoices,
     getProjectQuote,
     getProjectMessages,
-    addDailyUpdate,
     updateChangeOrder,
     getThreadUnreadCount,
     markThreadRead,
@@ -240,11 +235,6 @@ export default function ProjectDetailScreen() {
 
   const [activeTab, setActiveTab] = useState("overview");
   const [showCreateUpdate, setShowCreateUpdate] = useState(false);
-  const [newUpdateCaption, setNewUpdateCaption] = useState("");
-  const [newUpdateCategory, setNewUpdateCategory] = useState<UpdateCategory | null>(null);
-  const [newUpdatePhotos, setNewUpdatePhotos] = useState<Array<{ id: string; uri: string } | null>>([null, null, null]);
-  const [showPhotoActionSheet, setShowPhotoActionSheet] = useState(false);
-  const [activePhotoSlot, setActivePhotoSlot] = useState<number | null>(null);
 
   const project = getProjectById(id ?? "");
 
@@ -266,9 +256,9 @@ export default function ProjectDetailScreen() {
   const quote = getProjectQuote(project.id);
   const messages = getProjectMessages(project.id);
 
-  const canPostUpdates = user.role === "builder" || user.role === "contractor";
-  const canManage = user.role === "builder";
-  const canApproveChanges = user.role === "client";
+  const canPostUpdates = !isArchived && (user.role === "builder" || user.role === "contractor");
+  const canManage = !isArchived && user.role === "builder";
+  const canApproveChanges = !isArchived && user.role === "client";
 
   const fmt = (amount: number) =>
     new Intl.NumberFormat("en-US", {
@@ -288,81 +278,6 @@ export default function ProjectDetailScreen() {
     in_progress: colors.primary,
     upcoming: colors.mutedForeground,
     delayed: "#ef4444",
-  };
-
-  const openPhotoSlot = (slotIdx: number) => {
-    setActivePhotoSlot(slotIdx);
-    setShowPhotoActionSheet(true);
-  };
-
-  const placePhoto = (uri: string) => {
-    if (activePhotoSlot === null) return;
-    setNewUpdatePhotos((prev) => {
-      const next = [...prev];
-      next[activePhotoSlot] = { id: `photo-${Date.now()}-${activePhotoSlot}`, uri };
-      return next;
-    });
-  };
-
-  const removePhoto = (slotIdx: number) => {
-    setNewUpdatePhotos((prev) => {
-      const next = [...prev];
-      next[slotIdx] = null;
-      // cascade: clearing slot 1 also clears slot 2; clearing slot 0 clears both
-      if (slotIdx <= 1) next[2] = null;
-      if (slotIdx === 0) next[1] = null;
-      return next;
-    });
-  };
-
-  const handleTakePhoto = async () => {
-    setShowPhotoActionSheet(false);
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status === "denied") {
-      Alert.alert(
-        "Camera Access Required",
-        "Camera access is required to take photos. Go to your device Settings > BuildFlow > Camera to enable it.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Open Settings", onPress: () => Linking.openSettings() },
-        ]
-      );
-      return;
-    }
-    if (status !== "granted") return;
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0]) {
-      placePhoto(result.assets[0].uri);
-    }
-  };
-
-  const handleChooseLibrary = async () => {
-    setShowPhotoActionSheet(false);
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status === "denied") {
-      Alert.alert(
-        "Photo Library Access Required",
-        "Photo Library access is required to upload photos. Go to your device Settings > BuildFlow > Photos to enable it.",
-        [
-          { text: "Cancel", style: "cancel" },
-          { text: "Open Settings", onPress: () => Linking.openSettings() },
-        ]
-      );
-      return;
-    }
-    if (status !== "granted") return;
-    const result = await ImagePicker.launchImageLibraryAsync({
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0]) {
-      placePhoto(result.assets[0].uri);
-    }
   };
 
   const renderOverview = () => (
@@ -1044,6 +959,16 @@ export default function ProjectDetailScreen() {
         </View>
       </View>
 
+      {/* Archived banner */}
+      {isArchived && (
+        <View style={[styles.archivedBanner, { backgroundColor: "#1e293b", borderBottomColor: "#334155" }]}>
+          <Ionicons name="archive-outline" size={14} color="#94a3b8" />
+          <Text style={[styles.archivedBannerText, { color: "#94a3b8" }]}>
+            Completed · Archived · Read-only
+          </Text>
+        </View>
+      )}
+
       {/* Tab Bar */}
       <ScrollView
         horizontal
@@ -1096,179 +1021,12 @@ export default function ProjectDetailScreen() {
         {renderTab()}
       </View>
 
-      {/* Create Update Modal */}
-      <Modal visible={showCreateUpdate} animationType="slide" transparent onRequestClose={() => { setShowCreateUpdate(false); }}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { backgroundColor: colors.navBackground }]}>
-            <View style={styles.modalHandle} />
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              {/* Header */}
-              <View style={styles.createHeader}>
-                <Text style={[styles.createTitle, { color: colors.foreground }]}>Post Site Update</Text>
-                <Pressable onPress={() => setShowCreateUpdate(false)}>
-                  <Ionicons name="close" size={22} color={colors.mutedForeground} />
-                </Pressable>
-              </View>
-
-              {/* ── 3 photo slots in a row ── */}
-              <Text style={[styles.createCatLabel, { color: colors.mutedForeground }]}>PHOTOS <Text style={{ color: colors.primary }}>*</Text></Text>
-              <View style={styles.photoSlotsRow}>
-                {([0, 1, 2] as const).map((slotIdx) => {
-                  const photo = newUpdatePhotos[slotIdx];
-                  const isActive = slotIdx === 0 || newUpdatePhotos[slotIdx - 1] != null;
-                  return (
-                    <View key={slotIdx} style={styles.photoSlotWrap}>
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.photoSlot,
-                          {
-                            borderColor: photo ? "transparent" : isActive ? colors.border : colors.border,
-                            backgroundColor: colors.muted,
-                            opacity: isActive ? (pressed ? 0.75 : 1) : 0.35,
-                          },
-                        ]}
-                        onPress={() => isActive && openPhotoSlot(slotIdx)}
-                        disabled={!isActive}
-                      >
-                        {photo ? (
-                          <Image source={{ uri: photo.uri }} style={styles.photoSlotImg} />
-                        ) : (
-                          <Ionicons name="add" size={26} color={isActive ? colors.mutedForeground : colors.border} />
-                        )}
-                      </Pressable>
-                      {/* × remove button */}
-                      {photo && (
-                        <Pressable
-                          style={[styles.photoSlotRemove, { backgroundColor: colors.navBackground }]}
-                          onPress={() => removePhoto(slotIdx)}
-                          hitSlop={8}
-                        >
-                          <Ionicons name="close" size={11} color={colors.foreground} />
-                        </Pressable>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-
-              {/* ── Category picker ── */}
-              <Text style={[styles.createCatLabel, { color: colors.mutedForeground }]}>CATEGORY <Text style={{ color: colors.primary }}>*</Text></Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-                {UPDATE_CATEGORIES.filter((c) =>
-                  ["framing", "plumbing", "electrical", "hvac", "roofing", "milestone", "general"].includes(c.key)
-                ).map((cat) => (
-                  <Pressable
-                    key={cat.key}
-                    style={[
-                      styles.catChip,
-                      {
-                        backgroundColor: newUpdateCategory === cat.key ? `${cat.color}20` : colors.muted,
-                        borderColor: newUpdateCategory === cat.key ? cat.color : colors.border,
-                      },
-                    ]}
-                    onPress={() => setNewUpdateCategory(newUpdateCategory === cat.key ? null : cat.key)}
-                  >
-                    <Ionicons name={cat.icon as any} size={13} color={newUpdateCategory === cat.key ? cat.color : colors.mutedForeground} />
-                    <Text style={[styles.catChipText, { color: newUpdateCategory === cat.key ? cat.color : colors.mutedForeground }]}>{cat.label}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-
-              {/* ── Optional caption ── */}
-              <Text style={[styles.createCatLabel, { color: colors.mutedForeground }]}>CAPTION</Text>
-              <TextInput
-                style={[styles.createCaptionInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                placeholder="Add a caption..."
-                placeholderTextColor={colors.mutedForeground}
-                value={newUpdateCaption}
-                onChangeText={setNewUpdateCaption}
-                multiline
-                numberOfLines={2}
-                maxLength={200}
-                textAlignVertical="top"
-              />
-
-              {/* ── Post button ── */}
-              {(() => {
-                const canPost = newUpdatePhotos[0] != null && newUpdateCategory != null;
-                return (
-                  <Pressable
-                    style={({ pressed }) => [
-                      styles.createSubmitBtn,
-                      { backgroundColor: canPost ? colors.primary : colors.muted, opacity: pressed && canPost ? 0.85 : 1 },
-                    ]}
-                    onPress={() => {
-                      if (!canPost) return;
-                      const catColor = UPDATE_CATEGORIES.find((c) => c.key === newUpdateCategory)?.color ?? "#475569";
-                      addDailyUpdate({
-                        projectId: project.id,
-                        authorId: user.id,
-                        authorName: user.fullName,
-                        authorRole: user.role,
-                        date: new Date().toISOString().split("T")[0],
-                        content: newUpdateCaption.trim() || " ",
-                        category: newUpdateCategory!,
-                        isOfficialUpdate: user.role === "builder",
-                        photos: newUpdatePhotos
-                          .filter((p): p is { id: string; uri: string } => p != null)
-                          .map((p) => ({
-                            id: p.id,
-                            color: catColor,
-                            category: newUpdateCategory!,
-                            uri: p.uri,
-                          })),
-                      });
-                      setNewUpdateCaption("");
-                      setNewUpdateCategory(null);
-                      setNewUpdatePhotos([null, null, null]);
-                      setShowCreateUpdate(false);
-                    }}
-                  >
-                    <Text style={[styles.createSubmitText, { color: canPost ? "#fff" : colors.mutedForeground }]}>
-                      Post Update
-                    </Text>
-                  </Pressable>
-                );
-              })()}
-              <View style={{ height: 40 }} />
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ── Photo action sheet ── */}
-      <Modal
-        visible={showPhotoActionSheet}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowPhotoActionSheet(false)}
-      >
-        <Pressable style={styles.actionSheetOverlay} onPress={() => setShowPhotoActionSheet(false)}>
-          <View style={[styles.actionSheet, { backgroundColor: colors.navBackground }]}>
-            <View style={styles.modalHandle} />
-            <Pressable
-              style={[styles.actionSheetBtn, { borderBottomColor: colors.border }]}
-              onPress={handleTakePhoto}
-            >
-              <Ionicons name="camera" size={20} color={colors.foreground} />
-              <Text style={[styles.actionSheetBtnText, { color: colors.foreground }]}>Take a Photo</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.actionSheetBtn, { borderBottomColor: colors.border }]}
-              onPress={handleChooseLibrary}
-            >
-              <Ionicons name="images" size={20} color={colors.foreground} />
-              <Text style={[styles.actionSheetBtnText, { color: colors.foreground }]}>Choose from Library</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.actionSheetCancel, { borderTopColor: colors.border }]}
-              onPress={() => setShowPhotoActionSheet(false)}
-            >
-              <Text style={[styles.actionSheetCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
+      {/* Create Update Sheet */}
+      <CreateUpdateSheet
+        visible={showCreateUpdate}
+        projectId={project.id}
+        onClose={() => setShowCreateUpdate(false)}
+      />
     </View>
   );
 }
@@ -1276,6 +1034,18 @@ export default function ProjectDetailScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   notFound: { flex: 1, alignItems: "center", justifyContent: "center" },
+  archivedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+  },
+  archivedBannerText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
   header: {
     paddingHorizontal: 16,
     paddingBottom: 14,

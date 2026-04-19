@@ -55,19 +55,33 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 
 #### Key Components
 - `components/SignatureApprovalModal.tsx` — typed e-signature modal with legal checkbox, cost/schedule summary, success state
-- `components/ApprovalCard.tsx` — approval card with Sign & Approve → opens signature modal; shows signed badge
+- `components/ApprovalCard.tsx` — approval card with read-receipt tracking (viewerRole prop, markApprovalViewed); Sign & Approve → signature modal
 - `components/UpdatePhotoCard.tsx` — PhotoThumb and PhotoGrid for colored photo placeholders (no real uploads)
+- `components/CreateUpdateSheet.tsx` — reusable bottom-sheet for posting site updates (3 photo slots, 7-category picker, caption, Post gating)
 - `components/MessageBubble.tsx` — message bubbles
 - `components/DevRoleSwitcher.tsx` — dev-only floating role switcher button (__DEV__ only)
 
+#### Navigation additions
+- `app/(tabs)/profile.tsx` — avatar header, archive prompts for completed projects, archived list, account info, sign-out
+- `_layout.tsx` — Profile tab added (4th tab)
+
 #### Features
-- **Updates Tab** (project detail) — visual feed with category banners, colored photo grids, builder badge, tap-to-detail modal, create update modal with category picker
+- **Updates Tab** (project detail) — visual feed with category banners, colored photo grids, builder badge, tap-to-detail modal; create update via reusable `CreateUpdateSheet`
+- **Archived Project Mode** — `profile.tsx` shows completed projects in an "Archived" section; tapping opens `project/[id]?archived=1` which shows a read-only "Completed · Archived · Read-only" banner and hides FAB / edit actions
 - **Signature Approvals** — clients sign approvals via typed e-signature flow; signed badge shows on approved items
+- **Approval Read Receipts** — `AppDataContext` tracks `approvalViewedAt`; auto-marks when client views; shows "Viewed · time" or "Not yet viewed" dot for builders/contractors
+- **Post a Site Update shortcut** — orange pill button on BuilderHome and ContractorHome above the activity feed; opens `CreateUpdateSheet`
+- **Push Notification Permission** — `hooks/useNotifications.ts` requests permission on first launch; if denied, shows dismissible "Enable notifications in Settings" banner on HomeScreen root
 - **Chat with Image Picker** — 📷 button opens modal to choose from project update photos; selected photo appears inline
 - **Mark Messages Read** — entering a chat thread auto-marks all messages as read; badge clears
 - **Dev Role Switcher** — 🛠 floating button for fast role switching during development
 
-#### Demo Data (v3)
+#### Storage Keys
+- `@buildflow_thread_read` — thread read timestamps
+- `@buildflow_approval_viewed` — approval viewed timestamps (read receipts)
+- `@buildflow_archived` — archived project IDs
+
+#### Demo Data (v4)
 - 2 demo projects (Riverside Modern Home + Downtown Office Renovation)
 - 7 demo messages including 1 with update photo attachment
 - 3 pending approvals (ready to sign as client)

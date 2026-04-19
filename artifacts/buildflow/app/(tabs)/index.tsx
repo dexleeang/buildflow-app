@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
+import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
+import { useNotifications } from "@/hooks/useNotifications";
 
 // ─── Shared greeting logic ────────────────────────────────────────────────────
 
@@ -308,6 +310,7 @@ function BuilderHome() {
   } = useAppData();
 
   const [activeProjectIndex, setActiveProjectIndex] = useState(0);
+  const [showPostUpdate, setShowPostUpdate] = useState(false);
 
   if (!user) return null;
 
@@ -393,6 +396,7 @@ function BuilderHome() {
   feed.sort((a, b) => b.ts - a.ts);
 
   return (
+    <>
     <ScrollView
       style={[s.container, { backgroundColor: colors.background }]}
       contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
@@ -438,6 +442,19 @@ function BuilderHome() {
             <Text style={[builderS.statLabel, { color: "#64748b" }]}>Active Tasks</Text>
           </View>
         </View>
+
+        {/* ── Post a Site Update shortcut ── */}
+        {activeProject && (
+          <View style={s.section}>
+            <Pressable
+              style={({ pressed }) => [shortcutS.pill, { opacity: pressed ? 0.88 : 1 }]}
+              onPress={() => setShowPostUpdate(true)}
+            >
+              <Ionicons name="camera" size={18} color="#fff" />
+              <Text style={shortcutS.pillText}>Post a Site Update</Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* ── Today's Priority ── */}
         {priority ? (
@@ -487,6 +504,14 @@ function BuilderHome() {
         )}
       </View>
     </ScrollView>
+    {activeProject && (
+      <CreateUpdateSheet
+        visible={showPostUpdate}
+        projectId={activeProject.id}
+        onClose={() => setShowPostUpdate(false)}
+      />
+    )}
+    </>
   );
 }
 
@@ -564,6 +589,7 @@ function ContractorHome() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { getUserProjects, scheduleItems, messages, dailyUpdates, getProjectById } = useAppData();
+  const [showPostUpdate, setShowPostUpdate] = useState(false);
 
   if (!user) return null;
 
@@ -593,6 +619,7 @@ function ContractorHome() {
   const hasNewFromBuilder = builderMessages.length > 0 || builderUpdates.length > 0;
 
   return (
+    <>
     <ScrollView
       style={[s.container, { backgroundColor: colors.background }]}
       contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
@@ -642,6 +669,19 @@ function ContractorHome() {
             </View>
           )}
         </View>
+
+        {/* ── Post a Site Update shortcut ── */}
+        {projects.length > 0 && (
+          <View style={s.section}>
+            <Pressable
+              style={({ pressed }) => [shortcutS.pill, { opacity: pressed ? 0.88 : 1 }]}
+              onPress={() => setShowPostUpdate(true)}
+            >
+              <Ionicons name="camera" size={18} color="#fff" />
+              <Text style={shortcutS.pillText}>Post a Site Update</Text>
+            </Pressable>
+          </View>
+        )}
 
         {/* ── Up Next ── */}
         {upNext.length > 0 && (
@@ -712,6 +752,14 @@ function ContractorHome() {
         )}
       </View>
     </ScrollView>
+    {projects.length > 0 && (
+      <CreateUpdateSheet
+        visible={showPostUpdate}
+        projectId={projects[0].id}
+        onClose={() => setShowPostUpdate(false)}
+      />
+    )}
+    </>
   );
 }
 
@@ -719,6 +767,19 @@ function ContractorHome() {
 function GreepingHeader(props: Parameters<typeof GreetingHeader>[0]) {
   return <GreetingHeader {...props} />;
 }
+
+const shortcutS = StyleSheet.create({
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#f97316",
+    borderRadius: 30,
+    paddingVertical: 14,
+  },
+  pillText: { color: "#fff", fontSize: 15, fontFamily: "Inter_700Bold", fontWeight: "700" },
+});
 
 const contrS = StyleSheet.create({
   taskCard: {
@@ -774,12 +835,45 @@ const contrS = StyleSheet.create({
 
 export default function HomeScreen() {
   const { user } = useAuth();
+  const colors = useColors();
+  const { showBanner, dismissBanner } = useNotifications();
+
   if (!user) return null;
 
-  if (user.role === "client") return <ClientHome />;
-  if (user.role === "builder") return <BuilderHome />;
-  return <ContractorHome />;
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      {showBanner && (
+        <View style={[notifS.banner, { backgroundColor: "#1e293b", borderBottomColor: "#334155" }]}>
+          <Ionicons name="notifications-off-outline" size={16} color="#94a3b8" />
+          <Text style={notifS.bannerText}>Enable notifications in Settings to stay updated on your project.</Text>
+          <Pressable onPress={dismissBanner} hitSlop={8}>
+            <Ionicons name="close" size={16} color="#64748b" />
+          </Pressable>
+        </View>
+      )}
+      {user.role === "client" ? <ClientHome /> : user.role === "builder" ? <BuilderHome /> : <ContractorHome />}
+    </View>
+  );
 }
+
+const notifS = StyleSheet.create({
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    zIndex: 100,
+  },
+  bannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    color: "#94a3b8",
+    lineHeight: 17,
+  },
+});
 
 const s = StyleSheet.create({
   container: { flex: 1 },

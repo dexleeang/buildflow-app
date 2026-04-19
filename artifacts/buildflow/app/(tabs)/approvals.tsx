@@ -134,6 +134,7 @@ export default function ApprovalsScreen() {
                 <ApprovalCard
                   approval={approval}
                   canAct={canAct}
+                  viewerRole={user.role}
                   onApprove={handleApprove}
                   onReject={handleReject}
                   loading={loadingId === approval.id}

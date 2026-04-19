@@ -224,6 +224,12 @@ interface AppDataContextValue extends AppData {
   markThreadRead: (updateId: string, userId: string) => void;
   getThreadUnreadCount: (updateId: string, userId: string) => number;
   getTotalUnreadThreadCount: (userId: string, role: string) => number;
+  approvalViewedAt: Record<string, number>;
+  markApprovalViewed: (approvalId: string) => void;
+  getApprovalViewedAt: (approvalId: string) => number | undefined;
+  archivedProjectIds: string[];
+  archiveProject: (projectId: string) => void;
+  unarchiveProject: (projectId: string) => void;
 }
 
 const DEMO_DATA: AppData = {
@@ -684,19 +690,25 @@ const DEMO_DATA: AppData = {
 
 const DATA_VERSION = "v4";
 const THREAD_READ_KEY = "@buildflow_thread_read";
+const APPROVAL_VIEWED_KEY = "@buildflow_approval_viewed";
+const ARCHIVED_KEY = "@buildflow_archived";
 
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<AppData>(DEMO_DATA);
   const [threadReadAt, setThreadReadAt] = useState<Record<string, number>>({});
+  const [approvalViewedAt, setApprovalViewedAt] = useState<Record<string, number>>({});
+  const [archivedProjectIds, setArchivedProjectIds] = useState<string[]>([]);
 
   useEffect(() => {
     Promise.all([
       AsyncStorage.getItem("buildflow_appdata"),
       AsyncStorage.getItem("buildflow_data_version"),
       AsyncStorage.getItem(THREAD_READ_KEY),
-    ]).then(([stored, version, threadRead]) => {
+      AsyncStorage.getItem(APPROVAL_VIEWED_KEY),
+      AsyncStorage.getItem(ARCHIVED_KEY),
+    ]).then(([stored, version, threadRead, approvalViewed, archived]) => {
       if (stored && version === DATA_VERSION) {
         try {
           setData(JSON.parse(stored));
@@ -709,6 +721,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }
       if (threadRead) {
         try { setThreadReadAt(JSON.parse(threadRead)); } catch {}
+      }
+      if (approvalViewed) {
+        try { setApprovalViewedAt(JSON.parse(approvalViewed)); } catch {}
+      }
+      if (archived) {
+        try { setArchivedProjectIds(JSON.parse(archived)); } catch {}
       }
     });
   }, []);
@@ -875,6 +893,46 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [threadReadAt, data.messages]
   );
 
+  const markApprovalViewed = useCallback(
+    (approvalId: string) => {
+      setApprovalViewedAt((prev) => {
+        if (prev[approvalId]) return prev;
+        const next = { ...prev, [approvalId]: Date.now() };
+        AsyncStorage.setItem(APPROVAL_VIEWED_KEY, JSON.stringify(next));
+        return next;
+      });
+    },
+    []
+  );
+
+  const getApprovalViewedAt = useCallback(
+    (approvalId: string): number | undefined => approvalViewedAt[approvalId],
+    [approvalViewedAt]
+  );
+
+  const archiveProject = useCallback(
+    (projectId: string) => {
+      setArchivedProjectIds((prev) => {
+        if (prev.includes(projectId)) return prev;
+        const next = [...prev, projectId];
+        AsyncStorage.setItem(ARCHIVED_KEY, JSON.stringify(next));
+        return next;
+      });
+    },
+    []
+  );
+
+  const unarchiveProject = useCallback(
+    (projectId: string) => {
+      setArchivedProjectIds((prev) => {
+        const next = prev.filter((id) => id !== projectId);
+        AsyncStorage.setItem(ARCHIVED_KEY, JSON.stringify(next));
+        return next;
+      });
+    },
+    []
+  );
+
   const getTotalUnreadThreadCount = useCallback(
     (userId: string, role: string): number => {
       const userProjectIds = new Set(
@@ -929,6 +987,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         markThreadRead,
         getThreadUnreadCount,
         getTotalUnreadThreadCount,
+        approvalViewedAt,
+        markApprovalViewed,
+        getApprovalViewedAt,
+        archivedProjectIds,
+        archiveProject,
+        unarchiveProject,
       }}
     >
       {children}

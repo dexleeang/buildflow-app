@@ -1,0 +1,28 @@
+1. Push notifications
+Install and configure expo-notifications. Request notification permissions on first app launch after login — show the system prompt "BuildFlow would like to send you notifications for approvals, messages, and project updates." If denied, show a dismissible in-app banner on the home screen: "Enable notifications in Settings to stay updated on your project."
+Trigger a push notification for these events:
+
+New reply in an update thread → "New reply on [Update Title] · [Project Name]"
+New approval or change order waiting → "Approval needed · [Item Name] · $[Amount]"
+New invoice created → "New invoice · $[Amount] · [Project Name]"
+New direct message received → "[Sender Name]: [first 40 chars of message]"
+
+Tapping any notification deep-links directly to the relevant screen — not just the home screen. Notification is fully bidirectional — all roles receive them based on the event logic already in the app.
+
+2. Quick photo shortcut on the home screen
+For Builder and Contractor roles only, add a prominent orange camera button on the home screen — place it as a wide pill-shaped button below the project hero card, labeled "Post a Site Update" with a camera icon on the left. Tapping it opens the exact same create-update sheet that the + button on the Updates tab opens — same photo slots, category picker, caption field, and post button. It should be the same component, just triggered from the home screen. Do not show this button for the Client role.
+
+3. Read receipts on approvals
+In the Approvals tab, each approval or change order card currently shows a status badge. Add a read receipt line below the status badge:
+
+If the client has not opened the item yet: show "Not yet viewed" in muted grey
+When the client opens and views the approval detail screen, record a viewedAt timestamp against that approval in app state
+For the Builder and Contractor viewing the same card: show "Viewed · [time]" in muted green, e.g. "Viewed · 2:34 PM"
+If the item has been approved or rejected, hide the read receipt line entirely — it's no longer relevant
+
+This logic only needs to work within the current session and persisted app state — no backend changes required.
+
+4. Archived projects section
+Add an "Archived" section accessible from the Profile or Settings tab. When a project's timeline status is fully complete (all phases marked complete), it automatically moves to the archive after 7 days, and the builder receives a prompt: "Riverside Modern Home is complete. Move to archive?" with Confirm and Keep Active buttons.
+The archive screen shows a list of completed projects as cards — project name, address, completion date, and a small thumbnail of the final photo update. Tapping a card opens the full project in read-only mode — the complete photo feed, timeline, invoice history, and approval history are all visible but nothing is editable. Show a "Completed [date]" banner at the top of the read-only project to make it clear it is archived.
+All four features should work across all roles with the correct permissions — clients see notifications and read receipts, builders and contractors see the camera shortcut and archive management.
