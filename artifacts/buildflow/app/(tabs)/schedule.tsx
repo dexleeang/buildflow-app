@@ -1,8 +1,11 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   Alert,
+  Image,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -211,6 +214,8 @@ function TimelineSection({
   );
 }
 
+const PICKER_CATEGORY_KEYS = ["framing", "plumbing", "electrical", "hvac", "roofing", "milestone", "general"];
+
 function AddUpdateModal({
   visible,
   onClose,
@@ -219,74 +224,223 @@ function AddUpdateModal({
 }: {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (content: string, weather: string) => void;
+  onSubmit: (caption: string, category: UpdateCategory, photos: Array<{ id: string; uri: string }>) => void;
   colors: ReturnType<typeof useColors>;
 }) {
-  const [content, setContent] = useState("");
-  const [weather, setWeather] = useState("");
+  const [caption, setCaption] = useState("");
+  const [category, setCategory] = useState<UpdateCategory | null>(null);
+  const [photos, setPhotos] = useState<Array<{ id: string; uri: string } | null>>([null, null, null]);
+  const [showActionSheet, setShowActionSheet] = useState(false);
+  const [activeSlot, setActiveSlot] = useState<number | null>(null);
 
-  const handleSubmit = () => {
-    if (!content.trim()) {
-      Alert.alert("Required", "Please enter an update.");
-      return;
-    }
-    onSubmit(content.trim(), weather.trim());
-    setContent("");
-    setWeather("");
+  const reset = () => {
+    setCaption("");
+    setCategory(null);
+    setPhotos([null, null, null]);
+    setShowActionSheet(false);
+    setActiveSlot(null);
   };
 
+  const handleClose = () => { reset(); onClose(); };
+
+  const openSlot = (idx: number) => { setActiveSlot(idx); setShowActionSheet(true); };
+
+  const placePhoto = (uri: string) => {
+    if (activeSlot === null) return;
+    setPhotos((prev) => {
+      const next = [...prev];
+      next[activeSlot] = { id: `photo-${Date.now()}-${activeSlot}`, uri };
+      return next;
+    });
+  };
+
+  const removePhoto = (idx: number) => {
+    setPhotos((prev) => {
+      const next = [...prev];
+      next[idx] = null;
+      if (idx <= 1) next[2] = null;
+      if (idx === 0) next[1] = null;
+      return next;
+    });
+  };
+
+  const handleTakePhoto = async () => {
+    setShowActionSheet(false);
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status === "denied") {
+      Alert.alert(
+        "Camera Access Required",
+        "Camera access is required to take photos. Go to Settings > BuildFlow > Camera to enable it.",
+        [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }]
+      );
+      return;
+    }
+    if (status !== "granted") return;
+    const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
+    if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
+  };
+
+  const handleChooseLibrary = async () => {
+    setShowActionSheet(false);
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status === "denied") {
+      Alert.alert(
+        "Photo Library Access Required",
+        "Photo library access is required. Go to Settings > BuildFlow > Photos to enable it.",
+        [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => Linking.openSettings() }]
+      );
+      return;
+    }
+    if (status !== "granted") return;
+    const result = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
+    if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
+  };
+
+  const canPost = photos[0] != null && category != null;
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.modalOverlay}>
-        <View style={[styles.modalSheet, { backgroundColor: colors.navBackground }]}>
-          <View style={styles.modalHandle} />
-          <View style={styles.modalHeader}>
-            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Post Site Update</Text>
-            <Pressable onPress={onClose}>
-              <Ionicons name="close" size={22} color={colors.mutedForeground} />
+    <>
+      <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { backgroundColor: colors.navBackground }]}>
+            <View style={styles.modalHandle} />
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              {/* Header */}
+              <View style={styles.modalHeader}>
+                <Text style={[styles.modalTitle, { color: colors.foreground }]}>Post Site Update</Text>
+                <Pressable onPress={handleClose}>
+                  <Ionicons name="close" size={22} color={colors.mutedForeground} />
+                </Pressable>
+              </View>
+
+              {/* Photos */}
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                PHOTOS <Text style={{ color: "#f97316" }}>*</Text>
+              </Text>
+              <View style={styles.photoSlotsRow}>
+                {([0, 1, 2] as const).map((idx) => {
+                  const photo = photos[idx];
+                  const isActive = idx === 0 || photos[idx - 1] != null;
+                  return (
+                    <View key={idx} style={styles.photoSlotWrap}>
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.photoSlot,
+                          {
+                            borderColor: colors.border,
+                            backgroundColor: colors.muted,
+                            opacity: isActive ? (pressed ? 0.75 : 1) : 0.35,
+                          },
+                        ]}
+                        onPress={() => isActive && openSlot(idx)}
+                        disabled={!isActive}
+                      >
+                        {photo ? (
+                          <Image source={{ uri: photo.uri }} style={styles.photoSlotImg} />
+                        ) : (
+                          <Ionicons name="add" size={26} color={isActive ? colors.mutedForeground : colors.border} />
+                        )}
+                      </Pressable>
+                      {photo && (
+                        <Pressable
+                          style={[styles.photoSlotRemove, { backgroundColor: colors.navBackground }]}
+                          onPress={() => removePhoto(idx)}
+                          hitSlop={8}
+                        >
+                          <Ionicons name="close" size={11} color={colors.foreground} />
+                        </Pressable>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+
+              {/* Category */}
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+                CATEGORY <Text style={{ color: "#f97316" }}>*</Text>
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.catScroll}
+                contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
+              >
+                {UPDATE_CATEGORIES.filter((c) => PICKER_CATEGORY_KEYS.includes(c.key)).map((cat) => (
+                  <Pressable
+                    key={cat.key}
+                    style={[
+                      styles.catChip,
+                      {
+                        backgroundColor: category === cat.key ? `${cat.color}20` : colors.muted,
+                        borderColor: category === cat.key ? cat.color : colors.border,
+                      },
+                    ]}
+                    onPress={() => setCategory(category === cat.key ? null : cat.key)}
+                  >
+                    <Ionicons name={cat.icon as any} size={13} color={category === cat.key ? cat.color : colors.mutedForeground} />
+                    <Text style={[styles.catChipText, { color: category === cat.key ? cat.color : colors.mutedForeground }]}>
+                      {cat.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+
+              {/* Caption */}
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>CAPTION</Text>
+              <TextInput
+                style={[styles.captionInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                placeholder="Add a caption..."
+                placeholderTextColor={colors.mutedForeground}
+                value={caption}
+                onChangeText={setCaption}
+                multiline
+                numberOfLines={2}
+                maxLength={200}
+                textAlignVertical="top"
+              />
+
+              {/* Post button */}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.submitBtn,
+                  { backgroundColor: canPost ? "#f97316" : colors.muted, opacity: pressed && canPost ? 0.85 : 1 },
+                ]}
+                onPress={() => {
+                  if (!canPost) return;
+                  onSubmit(caption.trim() || " ", category!, photos.filter((p): p is { id: string; uri: string } => p != null));
+                  reset();
+                }}
+              >
+                <Text style={[styles.submitBtnText, { color: canPost ? "#fff" : colors.mutedForeground }]}>
+                  Post Update
+                </Text>
+              </Pressable>
+              <View style={{ height: 40 }} />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Camera / Library action sheet */}
+      <Modal visible={showActionSheet} transparent animationType="slide" onRequestClose={() => setShowActionSheet(false)}>
+        <Pressable style={styles.actionSheetOverlay} onPress={() => setShowActionSheet(false)}>
+          <View style={[styles.actionSheet, { backgroundColor: colors.navBackground }]}>
+            <View style={styles.modalHandle} />
+            <Pressable style={[styles.actionSheetBtn, { borderBottomColor: colors.border }]} onPress={handleTakePhoto}>
+              <Ionicons name="camera" size={20} color={colors.foreground} />
+              <Text style={[styles.actionSheetBtnText, { color: colors.foreground }]}>Take a Photo</Text>
+            </Pressable>
+            <Pressable style={[styles.actionSheetBtn, { borderBottomColor: colors.border }]} onPress={handleChooseLibrary}>
+              <Ionicons name="images" size={20} color={colors.foreground} />
+              <Text style={[styles.actionSheetBtnText, { color: colors.foreground }]}>Choose from Library</Text>
+            </Pressable>
+            <Pressable style={[styles.actionSheetCancel, { borderTopColor: colors.border }]} onPress={() => setShowActionSheet(false)}>
+              <Text style={[styles.actionSheetCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
             </Pressable>
           </View>
-
-          <View style={[styles.modalField, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <TextInput
-              style={[styles.modalTextArea, { color: colors.foreground }]}
-              placeholder="What happened on site today?"
-              placeholderTextColor={colors.mutedForeground}
-              value={content}
-              onChangeText={setContent}
-              multiline
-              numberOfLines={5}
-              textAlignVertical="top"
-            />
-          </View>
-
-          <View style={[styles.modalFieldRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Ionicons name="partly-sunny-outline" size={16} color={colors.mutedForeground} />
-            <TextInput
-              style={[styles.modalInput, { color: colors.foreground }]}
-              placeholder="Weather conditions (optional)"
-              placeholderTextColor={colors.mutedForeground}
-              value={weather}
-              onChangeText={setWeather}
-            />
-          </View>
-
-          <View style={[styles.photoUploadBtn, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Ionicons name="camera-outline" size={18} color={colors.mutedForeground} />
-            <Text style={[styles.photoUploadText, { color: colors.mutedForeground }]}>
-              Tap to attach photos (coming soon)
-            </Text>
-          </View>
-
-          <Pressable
-            style={({ pressed }) => [styles.submitBtn, { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 }]}
-            onPress={handleSubmit}
-          >
-            <Text style={styles.submitBtnText}>Post Update</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+        </Pressable>
+      </Modal>
+    </>
   );
 }
 
@@ -309,18 +463,20 @@ export default function ScheduleScreen() {
     .flatMap((p) => getProjectUpdates(p.id))
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  const handleAddUpdate = (content: string, weather: string) => {
+  const handleAddUpdate = (caption: string, category: UpdateCategory, photoList: Array<{ id: string; uri: string }>) => {
     if (userProjects.length === 0) return;
     const projectId = userProjects[0].id;
+    const catColor = UPDATE_CATEGORIES.find((c) => c.key === category)?.color ?? "#475569";
     addDailyUpdate({
       projectId,
       authorId: user.id,
       authorName: user.fullName,
       authorRole: user.role,
       date: new Date().toISOString().split("T")[0],
-      content,
-      weather: weather || undefined,
-      photos: [],
+      content: caption,
+      category,
+      isOfficialUpdate: user.role === "builder",
+      photos: photoList.map((p) => ({ id: p.id, color: catColor, category, uri: p.uri })),
     });
     setShowAddModal(false);
   };
@@ -660,6 +816,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   modalTitle: {
     fontSize: 18,
@@ -690,22 +848,83 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_400Regular",
   },
-  photoUploadBtn: {
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: 0.6,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    marginTop: 16,
+  },
+  photoSlotsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 4,
+  },
+  photoSlotWrap: {
+    flex: 1,
+    position: "relative",
+  },
+  photoSlot: {
+    flex: 1,
+    aspectRatio: 1,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  photoSlotImg: {
+    width: "100%",
+    height: "100%",
+  },
+  photoSlotRemove: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
+  },
+  catScroll: {
+    marginBottom: 4,
+  },
+  catChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  catChipText: {
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+  },
+  captionInput: {
+    marginHorizontal: 16,
+    marginBottom: 16,
     borderRadius: 12,
     borderWidth: 1,
-    borderStyle: "dashed",
-    paddingVertical: 16,
     paddingHorizontal: 14,
-    justifyContent: "center",
-  },
-  photoUploadText: {
-    fontSize: 13,
+    paddingVertical: 12,
+    fontSize: 14,
     fontFamily: "Inter_400Regular",
+    minHeight: 68,
   },
   submitBtn: {
+    marginHorizontal: 16,
     borderRadius: 12,
     height: 52,
     alignItems: "center",
@@ -713,10 +932,42 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   submitBtnText: {
-    color: "#fff",
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "700",
     fontFamily: "Inter_700Bold",
+  },
+  actionSheetOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+    backgroundColor: "rgba(0,0,0,0.4)",
+  },
+  actionSheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 32,
+    paddingTop: 8,
+  },
+  actionSheetBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  actionSheetBtnText: {
+    fontSize: 16,
+    fontFamily: "Inter_500Medium",
+  },
+  actionSheetCancel: {
+    alignItems: "center",
+    paddingVertical: 16,
+    marginTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  actionSheetCancelText: {
+    fontSize: 15,
+    fontFamily: "Inter_400Regular",
   },
 });
 
