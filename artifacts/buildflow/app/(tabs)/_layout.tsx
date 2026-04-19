@@ -86,6 +86,13 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
+        name="finance"
+        options={{
+          title: "Finance",
+          tabBarIcon: ({ color }) => <Feather name="dollar-sign" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
@@ -94,7 +101,6 @@ function ClassicTabLayout() {
       />
       {/* Hidden — moved into Projects sub-tab */}
       <Tabs.Screen name="approvals" options={{ href: null }} />
-      <Tabs.Screen name="finance" options={{ href: null }} />
     </Tabs>
   );
 }

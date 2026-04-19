@@ -66,7 +66,7 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 
 #### Navigation additions
 - `app/(tabs)/profile.tsx` — avatar header, archive prompts for completed projects, archived list, account info, sign-out
-- `_layout.tsx` — 5-tab layout: Home, Messages, Projects (merged approvals sub-tab), Schedule, Profile. Approvals and Finance tabs hidden via `href: null` but still routable.
+- `_layout.tsx` — 6-tab layout: Home, Messages, Projects (merged approvals sub-tab), Schedule, Finance, Profile. Approvals tab hidden via `href: null` but still routable.
 
 #### Features
 - **Updates Tab** (project detail) — visual feed with category banners, colored photo grids, builder badge, tap-to-detail modal; create update via reusable `CreateUpdateSheet`
