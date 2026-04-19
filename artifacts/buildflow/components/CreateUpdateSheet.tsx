@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Alert,
   Image,
@@ -56,15 +56,19 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
 
   const handleClose = () => { reset(); onClose(); };
 
+  const placePhotoAtSlot = (idx: number, uri: string) => {
+    setPhotos((prev) => {
+      const next = [...prev];
+      next[idx] = { id: `p-${Date.now()}-${idx}`, uri };
+      return next;
+    });
+  };
+
   const openSlot = (idx: number) => { setActiveSlot(idx); setShowPhotoSheet(true); };
 
   const placePhoto = (uri: string) => {
     if (activeSlot === null) return;
-    setPhotos((prev) => {
-      const next = [...prev];
-      next[activeSlot] = { id: `p-${Date.now()}-${activeSlot}`, uri };
-      return next;
-    });
+    placePhotoAtSlot(activeSlot, uri);
   };
 
   const removePhoto = (idx: number) => {
@@ -77,46 +81,35 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
     });
   };
 
+  // ── Native-only handlers ───────────────────────────────────────────────────
   const handleTakePhoto = async () => {
     setShowPhotoSheet(false);
-    if (Platform.OS !== "web") {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status === "denied") {
-        Alert.alert("Camera Access Required", "Go to Settings > BuildFlow > Camera to enable it.", [
-          { text: "Cancel", style: "cancel" },
-          { text: "Open Settings", onPress: () => Linking.openSettings() },
-        ]);
-        return;
-      }
-      if (status !== "granted") return;
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status === "denied") {
+      Alert.alert("Camera Access Required", "Go to Settings > BuildFlow > Camera to enable it.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Open Settings", onPress: () => Linking.openSettings() },
+      ]);
+      return;
     }
-    try {
-      const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
-      if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
-    } catch {
-      Alert.alert("Camera Unavailable", "Unable to open the camera. Try choosing from your photo library instead.");
-    }
+    if (status !== "granted") return;
+    const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
+    if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
   };
 
   const handleLibrary = async () => {
     setShowPhotoSheet(false);
-    if (Platform.OS !== "web") {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status === "denied") {
-        Alert.alert("Photo Library Required", "Go to Settings > BuildFlow > Photos to enable it.", [
-          { text: "Cancel", style: "cancel" },
-          { text: "Open Settings", onPress: () => Linking.openSettings() },
-        ]);
-        return;
-      }
-      if (status !== "granted") return;
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status === "denied") {
+      Alert.alert("Photo Library Required", "Go to Settings > BuildFlow > Photos to enable it.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Open Settings", onPress: () => Linking.openSettings() },
+      ]);
+      return;
     }
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
-      if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
-    } catch {
-      Alert.alert("Unable to Open Library", "Could not open the photo library. Please try again.");
-    }
+    if (status !== "granted") return;
+    const result = await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
+    if (!result.canceled && result.assets[0]) placePhoto(result.assets[0].uri);
   };
 
   const canPost = photos[0] != null && category != null;
@@ -142,6 +135,8 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
     onClose();
   };
 
+  const isWeb = Platform.OS === "web";
+
   return (
     <>
       <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
@@ -156,29 +151,45 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
                 </Pressable>
               </View>
 
+              {/* Photo slots */}
               <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>
                 PHOTOS <Text style={{ color: "#f97316" }}>*</Text>
               </Text>
+              {isWeb && (
+                <Text style={[s.webHint, { color: colors.mutedForeground }]}>
+                  Tap a slot to pick a photo from your device
+                </Text>
+              )}
               <View style={s.photoRow}>
                 {([0, 1, 2] as const).map((idx) => {
                   const photo = photos[idx];
                   const active = idx === 0 || photos[idx - 1] != null;
                   return (
                     <View key={idx} style={s.photoWrap}>
-                      <Pressable
-                        style={({ pressed }) => [
-                          s.photoSlot,
-                          { borderColor: photo ? "transparent" : colors.border, backgroundColor: colors.muted, opacity: active ? (pressed ? 0.75 : 1) : 0.35 },
-                        ]}
-                        onPress={() => active && openSlot(idx)}
-                        disabled={!active}
-                      >
-                        {photo ? (
-                          <Image source={{ uri: photo.uri }} style={s.photoImg} />
-                        ) : (
-                          <Ionicons name="add" size={26} color={active ? colors.mutedForeground : colors.border} />
-                        )}
-                      </Pressable>
+                      {isWeb ? (
+                        <WebPhotoSlot
+                          active={active}
+                          photo={photo}
+                          slotIndex={idx}
+                          colors={colors}
+                          onPicked={(uri) => active && placePhotoAtSlot(idx, uri)}
+                        />
+                      ) : (
+                        <Pressable
+                          style={({ pressed }) => [
+                            s.photoSlot,
+                            { borderColor: photo ? "transparent" : colors.border, backgroundColor: colors.muted, opacity: active ? (pressed ? 0.75 : 1) : 0.35 },
+                          ]}
+                          onPress={() => active && openSlot(idx)}
+                          disabled={!active}
+                        >
+                          {photo ? (
+                            <Image source={{ uri: photo.uri }} style={s.photoImg} />
+                          ) : (
+                            <Ionicons name="add" size={26} color={active ? colors.mutedForeground : colors.border} />
+                          )}
+                        </Pressable>
+                      )}
                       {photo && (
                         <Pressable style={[s.photoRemove, { backgroundColor: colors.navBackground }]} onPress={() => removePhoto(idx)} hitSlop={8}>
                           <Ionicons name="close" size={11} color={colors.foreground} />
@@ -189,6 +200,7 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
                 })}
               </View>
 
+              {/* Category */}
               <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>
                 CATEGORY <Text style={{ color: "#f97316" }}>*</Text>
               </Text>
@@ -208,6 +220,7 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
                 ))}
               </ScrollView>
 
+              {/* Caption */}
               <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>CAPTION</Text>
               <TextInput
                 style={[s.captionInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
@@ -221,6 +234,7 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
                 textAlignVertical="top"
               />
 
+              {/* Post button */}
               <Pressable
                 style={({ pressed }) => [
                   s.postBtn,
@@ -236,25 +250,86 @@ export function CreateUpdateSheet({ visible, projectId, onClose, onPosted }: Pro
         </View>
       </Modal>
 
-      <Modal visible={showPhotoSheet} transparent animationType="slide" onRequestClose={() => setShowPhotoSheet(false)}>
-        <Pressable style={s.asOverlay} onPress={() => setShowPhotoSheet(false)}>
-          <View style={[s.actionSheet, { backgroundColor: colors.navBackground }]}>
-            <View style={s.handle} />
-            <Pressable style={[s.asBtn, { borderBottomColor: colors.border }]} onPress={handleTakePhoto}>
-              <Ionicons name="camera" size={20} color={colors.foreground} />
-              <Text style={[s.asBtnText, { color: colors.foreground }]}>Take a Photo</Text>
-            </Pressable>
-            <Pressable style={[s.asBtn, { borderBottomColor: colors.border }]} onPress={handleLibrary}>
-              <Ionicons name="images" size={20} color={colors.foreground} />
-              <Text style={[s.asBtnText, { color: colors.foreground }]}>Choose from Library</Text>
-            </Pressable>
-            <Pressable style={[s.asCancel, { borderTopColor: colors.border }]} onPress={() => setShowPhotoSheet(false)}>
-              <Text style={[s.asCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
+      {/* Native-only: photo action sheet */}
+      {!isWeb && (
+        <Modal visible={showPhotoSheet} transparent animationType="slide" onRequestClose={() => setShowPhotoSheet(false)}>
+          <Pressable style={s.asOverlay} onPress={() => setShowPhotoSheet(false)}>
+            <View style={[s.actionSheet, { backgroundColor: colors.navBackground }]}>
+              <View style={s.handle} />
+              <Pressable style={[s.asBtn, { borderBottomColor: colors.border }]} onPress={handleTakePhoto}>
+                <Ionicons name="camera" size={20} color={colors.foreground} />
+                <Text style={[s.asBtnText, { color: colors.foreground }]}>Take a Photo</Text>
+              </Pressable>
+              <Pressable style={[s.asBtn, { borderBottomColor: colors.border }]} onPress={handleLibrary}>
+                <Ionicons name="images" size={20} color={colors.foreground} />
+                <Text style={[s.asBtnText, { color: colors.foreground }]}>Choose from Library</Text>
+              </Pressable>
+              <Pressable style={[s.asCancel, { borderTopColor: colors.border }]} onPress={() => setShowPhotoSheet(false)}>
+                <Text style={[s.asCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Modal>
+      )}
     </>
+  );
+}
+
+// ── Web-only photo slot with inline <input type="file"> ─────────────────────
+function WebPhotoSlot({ active, photo, slotIndex, colors, onPicked }: {
+  active: boolean;
+  photo: { id: string; uri: string } | null;
+  slotIndex: number;
+  colors: ReturnType<typeof useColors>;
+  onPicked: (uri: string) => void;
+}) {
+  const inputRef = useRef<any>(null);
+
+  const handlePress = () => {
+    if (!active) return;
+    // Synchronous click within user gesture — browser will allow file picker
+    inputRef.current?.click();
+  };
+
+  const handleFileChange = (e: any) => {
+    const file = e?.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev: any) => {
+      const uri = ev?.target?.result as string;
+      if (uri) onPicked(uri);
+    };
+    reader.readAsDataURL(file);
+    // Reset so the same file can be re-selected
+    if (e?.target) e.target.value = "";
+  };
+
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        s.photoSlot,
+        {
+          borderColor: photo ? "transparent" : colors.border,
+          backgroundColor: colors.muted,
+          opacity: active ? (pressed ? 0.75 : 1) : 0.35,
+        },
+      ]}
+      onPress={handlePress}
+    >
+      {photo ? (
+        <Image source={{ uri: photo.uri }} style={s.photoImg} />
+      ) : (
+        <Ionicons name="add" size={26} color={active ? colors.mutedForeground : colors.border} />
+      )}
+      {/* @ts-ignore — web-only input element */}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={handleFileChange}
+      />
+    </Pressable>
   );
 }
 
@@ -265,6 +340,7 @@ const s = StyleSheet.create({
   sheetHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingBottom: 16 },
   sheetTitle: { fontSize: 18, fontFamily: "Inter_700Bold", fontWeight: "700" },
   fieldLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", letterSpacing: 1, marginBottom: 10, marginTop: 16, paddingHorizontal: 16 },
+  webHint: { fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 10, marginTop: -6, paddingHorizontal: 16 },
   photoRow: { flexDirection: "row", gap: 10, paddingHorizontal: 16 },
   photoWrap: { flex: 1, position: "relative" },
   photoSlot: { aspectRatio: 1, borderRadius: 12, borderWidth: 1.5, borderStyle: "dashed", alignItems: "center", justifyContent: "center", overflow: "hidden" },
