@@ -63,9 +63,8 @@ const blockS = StyleSheet.create({
 // ─── Large photo grid (the main feed component) ──────────────────────────────
 //
 //  1 photo  → full width, 220px tall
-//  2 photos → side by side, 160px tall
-//  3 photos → row of 2 (150px) + one full-width below (150px)
-//  4 photos → 2×2 grid, 150px per cell
+//  2 photos → side by side, 160px tall each
+//  3 photos → 2 side by side on top (140px) + 1 full-width below (140px)
 
 export function LargePhotoGrid({
   photos,
@@ -74,8 +73,7 @@ export function LargePhotoGrid({
   photos: UpdatePhoto[];
   onPhotoPress?: (photo: UpdatePhoto, idx: number) => void;
 }) {
-  const visible = photos.slice(0, 4);
-  const extra = photos.length - 4;
+  const visible = photos.slice(0, 3);
 
   if (visible.length === 0) return null;
 
@@ -96,38 +94,14 @@ export function LargePhotoGrid({
     );
   }
 
-  if (visible.length === 3) {
-    return (
-      <View style={[gridS.root, { gap: 4 }]}>
-        <View style={gridS.row}>
-          <PhotoBlock photo={visible[0]} height={150} borderRadius={10} />
-          <PhotoBlock photo={visible[1]} height={150} borderRadius={10} />
-        </View>
-        <PhotoBlock photo={visible[2]} height={150} borderRadius={10} />
-      </View>
-    );
-  }
-
-  // 4 photos (2×2)
+  // 3 photos: 2 on top + 1 full-width below
   return (
     <View style={[gridS.root, { gap: 4 }]}>
       <View style={gridS.row}>
-        <PhotoBlock photo={visible[0]} height={150} borderRadius={10} />
-        <PhotoBlock photo={visible[1]} height={150} borderRadius={10} />
+        <PhotoBlock photo={visible[0]} height={140} borderRadius={10} />
+        <PhotoBlock photo={visible[1]} height={140} borderRadius={10} />
       </View>
-      <View style={gridS.row}>
-        <View style={{ flex: 1, position: "relative" }}>
-          <PhotoBlock photo={visible[2]} height={150} borderRadius={10} />
-        </View>
-        <View style={{ flex: 1, position: "relative" }}>
-          <PhotoBlock photo={visible[3]} height={150} borderRadius={10} />
-          {extra > 0 && (
-            <View style={gridS.moreOverlay}>
-              <Text style={gridS.moreText}>+{extra}</Text>
-            </View>
-          )}
-        </View>
-      </View>
+      <PhotoBlock photo={visible[2]} height={140} borderRadius={10} />
     </View>
   );
 }
@@ -135,14 +109,6 @@ export function LargePhotoGrid({
 const gridS = StyleSheet.create({
   root: { gap: 4, borderRadius: 12, overflow: "hidden" },
   row: { flexDirection: "row", gap: 4 },
-  moreOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.52)",
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  moreText: { color: "#fff", fontSize: 18, fontFamily: "Inter_700Bold", fontWeight: "700" },
 });
 
 // ─── Keep old PhotoGrid export as alias so other screens don't break ──────────

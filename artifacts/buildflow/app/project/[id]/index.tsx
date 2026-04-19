@@ -218,10 +218,9 @@ export default function ProjectDetailScreen() {
 
   const [activeTab, setActiveTab] = useState("overview");
   const [showCreateUpdate, setShowCreateUpdate] = useState(false);
-  const [newUpdateTitle, setNewUpdateTitle] = useState("");
-  const [newUpdateContent, setNewUpdateContent] = useState("");
-  const [newUpdateCategory, setNewUpdateCategory] = useState<UpdateCategory>("general");
-  const [newUpdatePhotos, setNewUpdatePhotos] = useState<Array<{ id: string; uri: string }>>([]);
+  const [newUpdateCaption, setNewUpdateCaption] = useState("");
+  const [newUpdateCategory, setNewUpdateCategory] = useState<UpdateCategory | null>(null);
+  const [newUpdatePhotos, setNewUpdatePhotos] = useState<Array<{ id: string; uri: string } | null>>([null, null, null]);
   const [showPhotoActionSheet, setShowPhotoActionSheet] = useState(false);
   const [activePhotoSlot, setActivePhotoSlot] = useState<number | null>(null);
 
@@ -279,6 +278,17 @@ export default function ProjectDetailScreen() {
     setNewUpdatePhotos((prev) => {
       const next = [...prev];
       next[activePhotoSlot] = { id: `photo-${Date.now()}-${activePhotoSlot}`, uri };
+      return next;
+    });
+  };
+
+  const removePhoto = (slotIdx: number) => {
+    setNewUpdatePhotos((prev) => {
+      const next = [...prev];
+      next[slotIdx] = null;
+      // cascade: clearing slot 1 also clears slot 2; clearing slot 0 clears both
+      if (slotIdx <= 1) next[2] = null;
+      if (slotIdx === 0) next[1] = null;
       return next;
     });
   };
@@ -1059,39 +1069,66 @@ export default function ProjectDetailScreen() {
       </View>
 
       {/* Create Update Modal */}
-      <Modal visible={showCreateUpdate} animationType="slide" transparent onRequestClose={() => setShowCreateUpdate(false)}>
+      <Modal visible={showCreateUpdate} animationType="slide" transparent onRequestClose={() => { setShowCreateUpdate(false); }}>
         <View style={styles.modalOverlay}>
           <View style={[styles.modalSheet, { backgroundColor: colors.navBackground }]}>
             <View style={styles.modalHandle} />
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              {/* Header */}
               <View style={styles.createHeader}>
-                <Text style={[styles.createTitle, { color: colors.foreground }]}>Post Project Update</Text>
+                <Text style={[styles.createTitle, { color: colors.foreground }]}>Post Site Update</Text>
                 <Pressable onPress={() => setShowCreateUpdate(false)}>
                   <Ionicons name="close" size={22} color={colors.mutedForeground} />
                 </Pressable>
               </View>
 
-              <TextInput
-                style={[styles.createTitleInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                placeholder="Update title (e.g. Framing Progress — Day 12)"
-                placeholderTextColor={colors.mutedForeground}
-                value={newUpdateTitle}
-                onChangeText={setNewUpdateTitle}
-              />
-              <TextInput
-                style={[styles.createContentInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                placeholder="Describe what was completed today, any issues or milestones..."
-                placeholderTextColor={colors.mutedForeground}
-                value={newUpdateContent}
-                onChangeText={setNewUpdateContent}
-                multiline
-                numberOfLines={4}
-                textAlignVertical="top"
-              />
+              {/* ── 3 photo slots in a row ── */}
+              <Text style={[styles.createCatLabel, { color: colors.mutedForeground }]}>PHOTOS <Text style={{ color: colors.primary }}>*</Text></Text>
+              <View style={styles.photoSlotsRow}>
+                {([0, 1, 2] as const).map((slotIdx) => {
+                  const photo = newUpdatePhotos[slotIdx];
+                  const isActive = slotIdx === 0 || newUpdatePhotos[slotIdx - 1] != null;
+                  return (
+                    <View key={slotIdx} style={styles.photoSlotWrap}>
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.photoSlot,
+                          {
+                            borderColor: photo ? "transparent" : isActive ? colors.border : colors.border,
+                            backgroundColor: colors.muted,
+                            opacity: isActive ? (pressed ? 0.75 : 1) : 0.35,
+                          },
+                        ]}
+                        onPress={() => isActive && openPhotoSlot(slotIdx)}
+                        disabled={!isActive}
+                      >
+                        {photo ? (
+                          <Image source={{ uri: photo.uri }} style={styles.photoSlotImg} />
+                        ) : (
+                          <Ionicons name="add" size={26} color={isActive ? colors.mutedForeground : colors.border} />
+                        )}
+                      </Pressable>
+                      {/* × remove button */}
+                      {photo && (
+                        <Pressable
+                          style={[styles.photoSlotRemove, { backgroundColor: colors.navBackground }]}
+                          onPress={() => removePhoto(slotIdx)}
+                          hitSlop={8}
+                        >
+                          <Ionicons name="close" size={11} color={colors.foreground} />
+                        </Pressable>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
 
-              <Text style={[styles.createCatLabel, { color: colors.mutedForeground }]}>CATEGORY</Text>
+              {/* ── Category picker ── */}
+              <Text style={[styles.createCatLabel, { color: colors.mutedForeground }]}>CATEGORY <Text style={{ color: colors.primary }}>*</Text></Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
-                {UPDATE_CATEGORIES.map((cat) => (
+                {UPDATE_CATEGORIES.filter((c) =>
+                  ["framing", "plumbing", "electrical", "hvac", "roofing", "milestone", "general"].includes(c.key)
+                ).map((cat) => (
                   <Pressable
                     key={cat.key}
                     style={[
@@ -1101,7 +1138,7 @@ export default function ProjectDetailScreen() {
                         borderColor: newUpdateCategory === cat.key ? cat.color : colors.border,
                       },
                     ]}
-                    onPress={() => setNewUpdateCategory(cat.key)}
+                    onPress={() => setNewUpdateCategory(newUpdateCategory === cat.key ? null : cat.key)}
                   >
                     <Ionicons name={cat.icon as any} size={13} color={newUpdateCategory === cat.key ? cat.color : colors.mutedForeground} />
                     <Text style={[styles.catChipText, { color: newUpdateCategory === cat.key ? cat.color : colors.mutedForeground }]}>{cat.label}</Text>
@@ -1109,73 +1146,62 @@ export default function ProjectDetailScreen() {
                 ))}
               </ScrollView>
 
-              {/* ── Photo slots ── */}
-              <Text style={[styles.createCatLabel, { color: colors.mutedForeground, marginTop: 4 }]}>PHOTOS</Text>
-              <View style={styles.photoSlotsGrid}>
-                {[0, 1, 2, 3].map((slotIdx) => {
-                  const photo = newUpdatePhotos[slotIdx];
-                  return (
-                    <Pressable
-                      key={slotIdx}
-                      style={({ pressed }) => [
-                        styles.photoSlot,
-                        { borderColor: photo ? "transparent" : colors.border, backgroundColor: colors.muted, opacity: pressed ? 0.8 : 1 },
-                      ]}
-                      onPress={() => openPhotoSlot(slotIdx)}
-                    >
-                      {photo ? (
-                        <Image source={{ uri: photo.uri }} style={styles.photoSlotImg} />
-                      ) : (
-                        <>
-                          <Ionicons name="add" size={24} color={colors.mutedForeground} />
-                          <Text style={[styles.photoSlotLabel, { color: colors.mutedForeground }]}>
-                            {slotIdx === 0 ? "Add Photo" : ""}
-                          </Text>
-                        </>
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {/* ── Optional caption ── */}
+              <Text style={[styles.createCatLabel, { color: colors.mutedForeground }]}>CAPTION</Text>
+              <TextInput
+                style={[styles.createCaptionInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                placeholder="Add a caption..."
+                placeholderTextColor={colors.mutedForeground}
+                value={newUpdateCaption}
+                onChangeText={setNewUpdateCaption}
+                multiline
+                numberOfLines={2}
+                maxLength={200}
+                textAlignVertical="top"
+              />
 
-              <Pressable
-                style={({ pressed }) => [
-                  styles.createSubmitBtn,
-                  { backgroundColor: newUpdateContent.trim() ? colors.primary : colors.muted, opacity: pressed ? 0.85 : 1 },
-                ]}
-                onPress={() => {
-                  if (!newUpdateContent.trim()) return;
-                  const catColor = UPDATE_CATEGORIES.find((c) => c.key === newUpdateCategory)?.color ?? "#475569";
-                  addDailyUpdate({
-                    projectId: project.id,
-                    authorId: user.id,
-                    authorName: user.fullName,
-                    authorRole: user.role,
-                    date: new Date().toISOString().split("T")[0],
-                    title: newUpdateTitle.trim() || undefined,
-                    content: newUpdateContent.trim(),
-                    category: newUpdateCategory,
-                    isOfficialUpdate: user.role === "builder",
-                    photos: newUpdatePhotos
-                      .filter(Boolean)
-                      .map((p) => ({
-                        id: p.id,
-                        color: catColor,
-                        category: newUpdateCategory,
-                        uri: p.uri,
-                      })),
-                  });
-                  setNewUpdateTitle("");
-                  setNewUpdateContent("");
-                  setNewUpdateCategory("general");
-                  setNewUpdatePhotos([]);
-                  setShowCreateUpdate(false);
-                }}
-              >
-                <Text style={[styles.createSubmitText, { color: newUpdateContent.trim() ? "#fff" : colors.mutedForeground }]}>
-                  Post Update
-                </Text>
-              </Pressable>
+              {/* ── Post button ── */}
+              {(() => {
+                const canPost = newUpdatePhotos[0] != null && newUpdateCategory != null;
+                return (
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.createSubmitBtn,
+                      { backgroundColor: canPost ? colors.primary : colors.muted, opacity: pressed && canPost ? 0.85 : 1 },
+                    ]}
+                    onPress={() => {
+                      if (!canPost) return;
+                      const catColor = UPDATE_CATEGORIES.find((c) => c.key === newUpdateCategory)?.color ?? "#475569";
+                      addDailyUpdate({
+                        projectId: project.id,
+                        authorId: user.id,
+                        authorName: user.fullName,
+                        authorRole: user.role,
+                        date: new Date().toISOString().split("T")[0],
+                        content: newUpdateCaption.trim() || " ",
+                        category: newUpdateCategory!,
+                        isOfficialUpdate: user.role === "builder",
+                        photos: newUpdatePhotos
+                          .filter((p): p is { id: string; uri: string } => p != null)
+                          .map((p) => ({
+                            id: p.id,
+                            color: catColor,
+                            category: newUpdateCategory!,
+                            uri: p.uri,
+                          })),
+                      });
+                      setNewUpdateCaption("");
+                      setNewUpdateCategory(null);
+                      setNewUpdatePhotos([null, null, null]);
+                      setShowCreateUpdate(false);
+                    }}
+                  >
+                    <Text style={[styles.createSubmitText, { color: canPost ? "#fff" : colors.mutedForeground }]}>
+                      Post Update
+                    </Text>
+                  </Pressable>
+                );
+              })()}
               <View style={{ height: 40 }} />
             </ScrollView>
           </View>
@@ -1569,34 +1595,57 @@ const styles = StyleSheet.create({
     marginHorizontal: 16, paddingVertical: 14, borderRadius: 12, alignItems: "center", justifyContent: "center",
   },
   createSubmitText: { fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold" },
-
-  // Photo slots
-  photoSlotsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
+  createCaptionInput: {
     marginHorizontal: 16,
     marginBottom: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    minHeight: 68,
+  },
+
+  // Photo slots
+  photoSlotsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 20,
+  },
+  photoSlotWrap: {
+    flex: 1,
+    position: "relative",
   },
   photoSlot: {
-    width: "47%",
-    aspectRatio: 4 / 3,
+    flex: 1,
+    aspectRatio: 1,
     borderRadius: 12,
     borderWidth: 1.5,
     borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
     overflow: "hidden",
   },
   photoSlotImg: {
     width: "100%",
     height: "100%",
-    borderRadius: 10,
   },
-  photoSlotLabel: {
-    fontSize: 11,
-    fontFamily: "Inter_400Regular",
+  photoSlotRemove: {
+    position: "absolute",
+    top: 5,
+    right: 5,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 3,
   },
 
   // Action sheet
