@@ -21,6 +21,7 @@ import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData, type DailyUpdate, type UpdateCategory, type ScheduleItem } from "@/context/AppDataContext";
 import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
+import { useCallback } from "react";
 
 type SubTab = "updates" | "timeline";
 
@@ -64,10 +65,14 @@ function formatShortDate(dateStr: string) {
 function UpdateCard({
   update,
   projectName,
+  unreadCount,
+  onOpenThread,
   colors,
 }: {
   update: DailyUpdate;
   projectName?: string;
+  unreadCount: number;
+  onOpenThread: () => void;
   colors: ReturnType<typeof useColors>;
 }) {
   const cat =
@@ -141,15 +146,31 @@ function UpdateCard({
 
         {/* ── Reply in Chat pill ── */}
         <Pressable
-          style={({ pressed }) => [ucS.replyBtn, { borderColor: colors.border, opacity: pressed ? 0.7 : 1 }]}
-          onPress={() =>
-            router.push(
-              `/project/${update.projectId}/update-thread?updateId=${update.id}` as any
-            )
-          }
+          style={({ pressed }) => [
+            ucS.replyBtn,
+            {
+              borderColor: unreadCount > 0 ? "#ef4444" : colors.border,
+              opacity: pressed ? 0.7 : 1,
+            },
+          ]}
+          onPress={onOpenThread}
         >
-          <Ionicons name="chatbubble-outline" size={13} color={colors.mutedForeground} />
-          <Text style={[ucS.replyBtnText, { color: colors.mutedForeground }]}>Reply in Chat</Text>
+          <Ionicons
+            name="chatbubble-outline"
+            size={13}
+            color={unreadCount > 0 ? "#ef4444" : colors.mutedForeground}
+          />
+          {unreadCount > 0 && <View style={ucS.replyDot} />}
+          <Text
+            style={[
+              ucS.replyBtnText,
+              { color: unreadCount > 0 ? "#ef4444" : colors.mutedForeground },
+            ]}
+          >
+            {unreadCount > 0
+              ? `${unreadCount} new ${unreadCount === 1 ? "reply" : "replies"}`
+              : "Reply in Chat"}
+          </Text>
         </Pressable>
       </View>
     </View>
@@ -448,7 +469,7 @@ export default function ScheduleScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { getUserProjects, getProjectUpdates, getProjectSchedule, addDailyUpdate, projects } = useAppData();
+  const { getUserProjects, getProjectUpdates, getProjectSchedule, addDailyUpdate, projects, getThreadUnreadCount, markThreadRead } = useAppData();
 
   const [activeTab, setActiveTab] = useState<SubTab>("updates");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -545,14 +566,22 @@ export default function ScheduleScreen() {
               </Text>
             </View>
           ) : (
-            allUpdates.map((u) => (
-              <UpdateCard
-                key={"update-" + u.id + "-v2"}
-                update={u}
-                projectName={userProjects.find((p) => p.id === u.projectId)?.name}
-                colors={colors}
-              />
-            ))
+            allUpdates.map((u) => {
+              const unreadCount = getThreadUnreadCount(u.id, user.id);
+              return (
+                <UpdateCard
+                  key={"update-" + u.id + "-v2"}
+                  update={u}
+                  projectName={userProjects.find((p) => p.id === u.projectId)?.name}
+                  unreadCount={unreadCount}
+                  onOpenThread={() => {
+                    markThreadRead(u.id, user.id);
+                    router.push(`/project/${u.projectId}/update-thread?updateId=${u.id}` as any);
+                  }}
+                  colors={colors}
+                />
+              );
+            })
           )}
         </ScrollView>
       )}
@@ -1071,6 +1100,14 @@ const ucS = StyleSheet.create({
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 7,
+  },
+  replyDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: "#ef4444",
+    marginLeft: -2,
+    marginTop: -6,
   },
   replyBtnText: {
     fontSize: 12,

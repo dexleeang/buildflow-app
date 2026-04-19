@@ -50,12 +50,16 @@ const TABS = [
 function UpdateCard({
   update,
   replyCount,
+  unreadCount,
   projectId,
+  onOpenThread,
   colors,
 }: {
   update: DailyUpdate;
   replyCount: number;
+  unreadCount: number;
   projectId: string;
+  onOpenThread: () => void;
   colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
   const cat = UPDATE_CATEGORIES.find((c) => c.key === update.category) ?? UPDATE_CATEGORIES[UPDATE_CATEGORIES.length - 1];
@@ -120,12 +124,20 @@ function UpdateCard({
 
         {/* ── Reply in Chat ── */}
         <Pressable
-          style={({ pressed }) => [ucS.replyBtn, { borderColor: colors.border, opacity: pressed ? 0.7 : 1 }]}
-          onPress={() => router.push(`/project/${projectId}/update-thread?updateId=${update.id}` as any)}
+          style={({ pressed }) => [
+            ucS.replyBtn,
+            { borderColor: unreadCount > 0 ? "#ef4444" : colors.border, opacity: pressed ? 0.7 : 1 },
+          ]}
+          onPress={onOpenThread}
         >
-          <Ionicons name="chatbubble-outline" size={13} color={colors.mutedForeground} />
-          <Text style={[ucS.replyText, { color: colors.mutedForeground }]}>
-            {replyCount > 0 ? `Reply in Chat · ${replyCount} ${replyCount === 1 ? "reply" : "replies"}` : "Reply in Chat"}
+          <Ionicons name="chatbubble-outline" size={13} color={unreadCount > 0 ? "#ef4444" : colors.mutedForeground} />
+          {unreadCount > 0 && <View style={ucS.replyDot} />}
+          <Text style={[ucS.replyText, { color: unreadCount > 0 ? "#ef4444" : colors.mutedForeground }]}>
+            {unreadCount > 0
+              ? `${unreadCount} new ${unreadCount === 1 ? "reply" : "replies"}`
+              : replyCount > 0
+              ? `Reply in Chat · ${replyCount} ${replyCount === 1 ? "reply" : "replies"}`
+              : "Reply in Chat"}
           </Text>
         </Pressable>
       </View>
@@ -185,6 +197,14 @@ const ucS = StyleSheet.create({
     backgroundColor: "#fee2e2", borderRadius: 8, padding: 8,
   },
   blockerText: { flex: 1, fontSize: 12, fontFamily: "Inter_500Medium", color: "#dc2626", lineHeight: 17 },
+  replyDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: "#ef4444",
+    marginLeft: -2,
+    marginTop: -6,
+  },
   replyBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -214,6 +234,8 @@ export default function ProjectDetailScreen() {
     getProjectMessages,
     addDailyUpdate,
     updateChangeOrder,
+    getThreadUnreadCount,
+    markThreadRead,
   } = useAppData();
 
   const [activeTab, setActiveTab] = useState("overview");
@@ -573,12 +595,18 @@ export default function ProjectDetailScreen() {
       >
         {updates.map((update) => {
           const replyCount = messages.filter((m) => m.threadId === `update-${update.id}`).length;
+          const unreadCount = getThreadUnreadCount(update.id, user.id);
           return (
             <UpdateCard
               key={update.id}
               update={update}
               replyCount={replyCount}
+              unreadCount={unreadCount}
               projectId={project.id}
+              onOpenThread={() => {
+                markThreadRead(update.id, user.id);
+                router.push(`/project/${project.id}/update-thread?updateId=${update.id}` as any);
+              }}
               colors={colors}
             />
           );

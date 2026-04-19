@@ -16,12 +16,12 @@ function ClassicTabLayout() {
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
   const { user } = useAuth();
-  const { getTotalUnread, getPendingApprovals } = useAppData();
-
+  const { getTotalUnread, getPendingApprovals, getTotalUnreadThreadCount } = useAppData();
   const unreadMessages = user ? getTotalUnread(user.id) : 0;
   const pendingApprovals = user
     ? getPendingApprovals(user.id, user.role).length
     : 0;
+  const unreadThreads = user ? getTotalUnreadThreadCount(user.id, user.role) : 0;
 
   const isClient = user?.role === "client";
 
@@ -87,6 +87,7 @@ function ClassicTabLayout() {
         name="schedule"
         options={{
           title: "Schedule",
+          tabBarBadge: unreadThreads > 0 ? unreadThreads : undefined,
           tabBarIcon: ({ color }) => <Feather name="calendar" size={22} color={color} />,
         }}
       />

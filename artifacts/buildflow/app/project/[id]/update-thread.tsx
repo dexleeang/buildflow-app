@@ -16,7 +16,7 @@ import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 import { MessageBubble } from "@/components/MessageBubble";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 
 const UPDATE_CATEGORIES: Record<string, { icon: string; color: string; label: string }> = {
   framing:    { icon: "construct-outline", color: "#b45309", label: "Framing" },
@@ -36,7 +36,7 @@ export default function UpdateThreadScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { id, updateId } = useLocalSearchParams<{ id: string; updateId: string }>();
-  const { getProjectById, getProjectUpdates, messages, addMessage } = useAppData();
+  const { getProjectById, getProjectUpdates, messages, addMessage, markThreadRead, threadReadAt } = useAppData();
   const [text, setText] = useState("");
   const flatListRef = useRef<FlatList>(null);
 
@@ -47,6 +47,18 @@ export default function UpdateThreadScreen() {
   const threadMessages = messages
     .filter((m) => m.projectId === id && m.threadId === threadId)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+
+  // Capture the "lastRead" timestamp at the moment this screen opens, BEFORE marking read
+  const lastReadAtOpen = useMemo(() => {
+    if (!updateId || !user) return 0;
+    const key = `${updateId}:${user.id}`;
+    return threadReadAt[key] ?? 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally no deps — snapshot at mount
+
+  useEffect(() => {
+    if (updateId && user) markThreadRead(updateId, user.id);
+  }, [updateId, user?.id]);
 
   useEffect(() => {
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 100);
@@ -157,9 +169,27 @@ export default function UpdateThreadScreen() {
             </Text>
           </View>
         }
-        renderItem={({ item }) => (
-          <MessageBubble message={item} isOwn={item.senderId === user.id} />
-        )}
+        renderItem={({ item, index }) => {
+          const isFirstUnread =
+            lastReadAtOpen > 0 &&
+            item.senderId !== user.id &&
+            new Date(item.timestamp).getTime() > lastReadAtOpen &&
+            (index === 0 ||
+              !(new Date(threadMessages[index - 1].timestamp).getTime() > lastReadAtOpen &&
+                threadMessages[index - 1].senderId !== user.id));
+          return (
+            <>
+              {isFirstUnread && (
+                <View style={s.newDivider}>
+                  <View style={[s.newDividerLine, { backgroundColor: "#f97316" }]} />
+                  <Text style={s.newDividerLabel}>New</Text>
+                  <View style={[s.newDividerLine, { backgroundColor: "#f97316" }]} />
+                </View>
+              )}
+              <MessageBubble message={item} isOwn={item.senderId === user.id} />
+            </>
+          );
+        }}
       />
 
       {/* Input */}
@@ -250,4 +280,20 @@ const s = StyleSheet.create({
     maxHeight: 100,
   },
   sendBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+
+  newDivider: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginHorizontal: 16,
+    marginVertical: 8,
+    gap: 8,
+  },
+  newDividerLine: { flex: 1, height: 1, opacity: 0.5 },
+  newDividerLabel: {
+    color: "#f97316",
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
+    letterSpacing: 0.5,
+  },
 });

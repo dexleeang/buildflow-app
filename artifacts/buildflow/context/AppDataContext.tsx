@@ -220,6 +220,10 @@ interface AppDataContextValue extends AppData {
   updateChangeOrder: (id: string, status: ChangeOrderStatus) => void;
   getTotalUnread: (userId: string) => number;
   markProjectMessagesRead: (projectId: string, userId: string) => void;
+  threadReadAt: Record<string, number>;
+  markThreadRead: (updateId: string, userId: string) => void;
+  getThreadUnreadCount: (updateId: string, userId: string) => number;
+  getTotalUnreadThreadCount: (userId: string, role: string) => number;
 }
 
 const DEMO_DATA: AppData = {
@@ -348,6 +352,51 @@ const DEMO_DATA: AppData = {
         "Excellent work Sarah! Electrical panel inspection is scheduled for Monday. Please coordinate with the electrician.",
       timestamp: "2026-04-16T16:00:00Z",
       isRead: true,
+    },
+    // ── Update thread demo messages ──────────────────────────────────────────
+    {
+      id: "msg-ut-1",
+      projectId: "proj-1",
+      threadId: "update-du-1",
+      senderId: "client-1",
+      senderName: "James Thompson",
+      senderRole: "client",
+      content: "Wow, this is looking great! Will the windows be installed soon?",
+      timestamp: "2026-04-17T14:00:00Z",
+      isRead: false,
+    },
+    {
+      id: "msg-ut-2",
+      projectId: "proj-1",
+      threadId: "update-du-1",
+      senderId: "client-1",
+      senderName: "James Thompson",
+      senderRole: "client",
+      content: "Also — can we keep the original window sizes on the east side?",
+      timestamp: "2026-04-17T14:05:00Z",
+      isRead: false,
+    },
+    {
+      id: "msg-ut-3",
+      projectId: "proj-1",
+      threadId: "update-du-2",
+      senderId: "client-1",
+      senderName: "James Thompson",
+      senderRole: "client",
+      content: "Plumbing looks clean! When does the inspection happen?",
+      timestamp: "2026-04-17T13:30:00Z",
+      isRead: false,
+    },
+    {
+      id: "msg-ut-4",
+      projectId: "proj-1",
+      threadId: "update-du-3",
+      senderId: "client-1",
+      senderName: "James Thompson",
+      senderRole: "client",
+      content: "Amazing milestone — we are so excited to see this progress!",
+      timestamp: "2026-04-16T17:00:00Z",
+      isRead: false,
     },
   ],
   quotes: [
@@ -633,18 +682,21 @@ const DEMO_DATA: AppData = {
   ],
 };
 
-const DATA_VERSION = "v3";
+const DATA_VERSION = "v4";
+const THREAD_READ_KEY = "@buildflow_thread_read";
 
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<AppData>(DEMO_DATA);
+  const [threadReadAt, setThreadReadAt] = useState<Record<string, number>>({});
 
   useEffect(() => {
     Promise.all([
       AsyncStorage.getItem("buildflow_appdata"),
       AsyncStorage.getItem("buildflow_data_version"),
-    ]).then(([stored, version]) => {
+      AsyncStorage.getItem(THREAD_READ_KEY),
+    ]).then(([stored, version, threadRead]) => {
       if (stored && version === DATA_VERSION) {
         try {
           setData(JSON.parse(stored));
@@ -654,6 +706,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       } else {
         AsyncStorage.removeItem("buildflow_appdata");
         AsyncStorage.setItem("buildflow_data_version", DATA_VERSION);
+      }
+      if (threadRead) {
+        try { setThreadReadAt(JSON.parse(threadRead)); } catch {}
       }
     });
   }, []);
@@ -793,6 +848,62 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [data, persist]
   );
 
+  const markThreadRead = useCallback(
+    (updateId: string, userId: string) => {
+      const key = `${updateId}:${userId}`;
+      setThreadReadAt((prev) => {
+        const next = { ...prev, [key]: Date.now() };
+        AsyncStorage.setItem(THREAD_READ_KEY, JSON.stringify(next));
+        return next;
+      });
+    },
+    []
+  );
+
+  const getThreadUnreadCount = useCallback(
+    (updateId: string, userId: string): number => {
+      const key = `${updateId}:${userId}`;
+      const lastRead = threadReadAt[key] ?? 0;
+      const threadId = `update-${updateId}`;
+      return data.messages.filter(
+        (m) =>
+          m.threadId === threadId &&
+          m.senderId !== userId &&
+          new Date(m.timestamp).getTime() > lastRead
+      ).length;
+    },
+    [threadReadAt, data.messages]
+  );
+
+  const getTotalUnreadThreadCount = useCallback(
+    (userId: string, role: string): number => {
+      const userProjectIds = new Set(
+        data.projects
+          .filter((p) =>
+            role === "builder"
+              ? p.builderId === userId
+              : role === "contractor"
+              ? p.contractorIds.includes(userId)
+              : p.clientId === userId
+          )
+          .map((p) => p.id)
+      );
+      const updateIds = [
+        ...new Set(
+          data.messages
+            .filter(
+              (m) =>
+                m.threadId.startsWith("update-") &&
+                userProjectIds.has(m.projectId)
+            )
+            .map((m) => m.threadId.replace("update-", ""))
+        ),
+      ];
+      return updateIds.filter((uid) => getThreadUnreadCount(uid, userId) > 0).length;
+    },
+    [data.messages, data.projects, getThreadUnreadCount]
+  );
+
   return (
     <AppDataContext.Provider
       value={{
@@ -814,6 +925,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         updateChangeOrder,
         getTotalUnread,
         markProjectMessagesRead,
+        threadReadAt,
+        markThreadRead,
+        getThreadUnreadCount,
+        getTotalUnreadThreadCount,
       }}
     >
       {children}
