@@ -1,5 +1,4 @@
 import { BlurView } from "expo-blur";
-import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Tabs } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
@@ -16,14 +15,14 @@ function ClassicTabLayout() {
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
   const { user } = useAuth();
-  const { getTotalUnread, getPendingApprovals, getTotalUnreadThreadCount } = useAppData();
+  const { getTotalUnread, getPendingApprovals, getTotalUnreadThreadCount, proposals } = useAppData();
   const unreadMessages = user ? getTotalUnread(user.id) : 0;
-  const pendingApprovals = user
-    ? getPendingApprovals(user.id, user.role).length
+  const pendingApprovals = user ? getPendingApprovals(user.id, user.role).length : 0;
+  const pendingProposals = user?.role === "client"
+    ? (proposals ?? []).filter((p) => p.status === "sent").length
     : 0;
+  const projectsBadge = pendingApprovals + pendingProposals;
   const unreadThreads = user ? getTotalUnreadThreadCount(user.id, user.role) : 0;
-
-  const isClient = user?.role === "client";
 
   return (
     <Tabs
@@ -47,12 +46,7 @@ function ClassicTabLayout() {
               style={StyleSheet.absoluteFill}
             />
           ) : isWeb ? (
-            <View
-              style={[
-                StyleSheet.absoluteFill,
-                { backgroundColor: colors.navBackground },
-              ]}
-            />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.navBackground }]} />
           ) : null,
         tabBarLabelStyle: {
           fontFamily: "Inter_500Medium",
@@ -79,7 +73,7 @@ function ClassicTabLayout() {
         name="projects"
         options={{
           title: "Projects",
-          href: isClient ? null : undefined,
+          tabBarBadge: projectsBadge > 0 ? projectsBadge : undefined,
           tabBarIcon: ({ color }) => <Feather name="briefcase" size={22} color={color} />,
         }}
       />
@@ -92,27 +86,15 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="approvals"
-        options={{
-          title: "Approvals",
-          tabBarBadge: pendingApprovals > 0 ? pendingApprovals : undefined,
-          tabBarIcon: ({ color }) => <Feather name="check-circle" size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="finance"
-        options={{
-          title: "Finance",
-          tabBarIcon: ({ color }) => <Feather name="dollar-sign" size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
           tabBarIcon: ({ color }) => <Feather name="user" size={22} color={color} />,
         }}
       />
+      {/* Hidden — moved into Projects sub-tab */}
+      <Tabs.Screen name="approvals" options={{ href: null }} />
+      <Tabs.Screen name="finance" options={{ href: null }} />
     </Tabs>
   );
 }

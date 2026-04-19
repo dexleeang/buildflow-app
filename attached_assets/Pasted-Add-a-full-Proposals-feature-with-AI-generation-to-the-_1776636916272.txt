@@ -1,0 +1,79 @@
+Add a full Proposals feature with AI generation to the app. Build everything completely — no placeholders:
+
+Navigation update — do this first:
+Reduce the bottom nav from 7 tabs to 5: Home, Messages, Projects, Schedule, Profile. Move Approvals into the Projects tab as a horizontal sub-tab. Move Finance/Invoices inside each individual project view as its own tab. Move all existing notification badges accordingly — Approvals badge goes on the Projects tab, invoice badge goes inside the project view.
+
+Entry point:
+Inside the Projects tab, add a "+" button in the top right corner visible to Builder and Contractor roles only. Tapping it shows an action sheet with two options: "New Project" and "New Proposal." Clients never see this button.
+
+Create Proposal screen:
+Tapping "New Proposal" opens a full-screen modal titled "Create Proposal." The very first thing at the top — before any form fields — is the AI generator card:
+A card with a subtle orange border labeled "Generate with AI" containing:
+
+A text area with placeholder: "Describe the job in your own words... e.g. 'Kitchen reno, demo old cabinets, new drywall, install cabinets client is supplying, plumbing for island sink, paint whole kitchen, about 3 weeks work, crew of 3'"
+An orange "Generate Proposal" button below it
+Small muted text: "Write rough notes and AI will build a professional proposal for you"
+Minimum 10 characters validation — show "Add a bit more detail so AI can build an accurate proposal" if under 10 characters
+Disable the button for 3 seconds after each tap to prevent double submissions
+
+When Generate is tapped:
+
+Show animated loading state inside the card — pulsing orange dots with "Building your proposal..."
+Call a backend endpoint /api/generate-proposal which uses the Anthropic Claude API (claude-sonnet-4-20250514, max_tokens: 1000) with this exact system prompt:
+
+You are a professional construction estimator assistant.
+A builder has given you rough notes about a job.
+Convert these notes into a structured proposal in JSON format:
+{
+  "projectSummary": "professional 2-3 sentence scope description",
+  "lineItems": [
+    {
+      "description": "item name",
+      "quantity": number,
+      "unit": "hrs/sqft/flat/etc",
+      "unitPrice": number
+    }
+  ],
+  "notes": "professional payment terms and warranty note",
+  "estimatedDuration": "e.g. 3 weeks"
+}
+Be realistic with pricing based on industry standards.
+Return only valid JSON, no other text.
+
+Parse the JSON and auto-fill every field in the form below
+Scroll the user down to the filled form automatically
+Show an amber "AI Generated · Review before sending" banner at the top of the filled form with a "Regenerate" ghost button beside it
+The original notes text area collapses with a "Show original notes" toggle
+If the API call fails show: "Couldn't generate proposal. Try again or fill in manually." with a retry button
+If JSON parsing fails, drop the raw text into the notes field rather than crashing
+
+
+The proposal form — all fields are fully editable after AI generation or can be filled manually:
+
+Client details — Client Name, Client Email, Client Phone Number, Project Address. Include a "Select existing client" option that pre-fills these fields from existing app accounts.
+Project summary — text field, 300 character limit, pre-filled by AI if generated.
+Line items — dynamic list. Each row has: description, quantity, unit (hrs/sqft/flat), unit price ($), and an auto-calculated line total on the right. "Add Item" button adds a new empty row. Swipe left on any row to reveal a red delete button. All rows pre-filled by AI if generated.
+Summary totals — auto-calculated below line items: Subtotal, Tax (editable % field defaulting to 0%), Total in large bold text. Updates live as line items change.
+Notes field — optional, pre-filled by AI if generated. Placeholder: "e.g. 50% deposit required before work begins. 1-year warranty on all labour."
+Validity period — selector: "This proposal is valid for" with options 7, 14, 30, 60 days.
+Estimated duration line — pre-filled by AI, editable text field, e.g. "3 weeks."
+
+At the bottom: "Preview Proposal" button shows a clean formatted read-only view before sending. "Send to Client" orange button marks it sent and notifies the client.
+
+What the client sees:
+Push notification: "New proposal from [Builder Name] · $[Total]." A proposal card appears at the top of their Approvals sub-tab showing builder name, project address, total, and expiry date. Tapping opens the full formatted proposal — all line items, totals, duration, and notes — in read-only view.
+Three buttons at the bottom:
+
+"Accept Proposal" (green) — triggers e-signature modal: "By tapping confirm you are accepting this proposal for $[Total]" with a typed full-name field and Confirm button. Once signed, card gets a green "Accepted · [Date]" badge and builder receives a push notification.
+"Request Changes" (ghost button) — opens a text field, client types requested changes, hits Send — creates a message thread linked to the proposal and notifies the builder.
+"Decline" (red text link) — marks proposal as declined, notifies builder.
+
+
+Backend setup:
+
+Install @anthropic-ai/sdk on the server
+Create endpoint POST /api/generate-proposal that accepts { roughNotes: string } and returns the parsed proposal JSON
+Never expose the API key on the frontend — server side only
+Add try/catch on both the API call and JSON parsing with appropriate fallbacks
+
+Do not change anything already working — the photo feed, update threads, notification badges, home screens, scheduling, and timeline all stay exactly as they are.

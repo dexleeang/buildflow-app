@@ -9,6 +9,7 @@ import React, {
 
 export type ProjectStatus = "planning" | "active" | "on_hold" | "completed";
 export type ApprovalStatus = "pending" | "approved" | "rejected";
+export type ProposalStatus = "draft" | "sent" | "accepted" | "declined" | "changes_requested";
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "partial";
 export type QuoteStatus = "draft" | "sent" | "approved" | "rejected" | "revised";
 export type ChangeOrderStatus = "draft" | "submitted" | "approved" | "rejected";
@@ -184,6 +185,42 @@ export interface ProjectFile {
   url?: string;
 }
 
+export interface ProposalLineItem {
+  id: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+}
+
+export interface Proposal {
+  id: string;
+  senderId: string;
+  senderName: string;
+  recipientClientName: string;
+  recipientClientEmail: string;
+  recipientClientPhone?: string;
+  projectAddress: string;
+  projectSummary: string;
+  lineItems: ProposalLineItem[];
+  taxRate: number;
+  subtotal: number;
+  tax: number;
+  total: number;
+  notes?: string;
+  validDays: 7 | 14 | 30 | 60;
+  estimatedDuration?: string;
+  status: ProposalStatus;
+  createdAt: string;
+  sentAt?: string;
+  acceptedAt?: string;
+  declinedAt?: string;
+  changesRequestedAt?: string;
+  changesNote?: string;
+  signedName?: string;
+  signedAt?: string;
+}
+
 interface AppData {
   projects: Project[];
   messages: Message[];
@@ -194,6 +231,7 @@ interface AppData {
   changeOrders: ChangeOrder[];
   invoices: Invoice[];
   files: ProjectFile[];
+  proposals: Proposal[];
 }
 
 interface SignApprovalData {
@@ -230,6 +268,9 @@ interface AppDataContextValue extends AppData {
   archivedProjectIds: string[];
   archiveProject: (projectId: string) => void;
   unarchiveProject: (projectId: string) => void;
+  addProposal: (p: Omit<Proposal, "id" | "createdAt">) => Proposal;
+  updateProposalStatus: (id: string, status: ProposalStatus, extra?: { changesNote?: string; signedName?: string; signedAt?: string }) => void;
+  getUserProposals: (userId: string, role: string) => Proposal[];
 }
 
 const DEMO_DATA: AppData = {
@@ -686,9 +727,39 @@ const DEMO_DATA: AppData = {
     { id: "file-6", projectId: "proj-2", name: "Office Renovation Plans.pdf", type: "pdf", category: "plan", size: "18.2 MB", uploadedBy: "Marcus Rivera", uploadedAt: "2025-10-20T10:00:00Z" },
     { id: "file-7", projectId: "proj-2", name: "HVAC Specs & Manual.pdf", type: "pdf", category: "document", size: "5.7 MB", uploadedBy: "Sarah Chen", uploadedAt: "2025-11-25T10:00:00Z" },
   ],
+  proposals: [
+    {
+      id: "proposal-1",
+      senderId: "builder-1",
+      senderName: "Marcus Rivera",
+      recipientClientName: "James Thompson",
+      recipientClientEmail: "thompson@email.com",
+      recipientClientPhone: "(512) 555-0182",
+      projectAddress: "1204 Westover Hills Blvd, Austin, TX 78745",
+      projectSummary: "Complete kitchen renovation including demolition of existing cabinetry and countertops, installation of new custom cabinets (client-supplied), installation of new drywall, plumbing rough-in and trim for island sink, full kitchen paint throughout, and professional finishing. Project will be completed by a crew of 3 over approximately 3 weeks.",
+      lineItems: [
+        { id: "li-1", description: "Demo & disposal (existing cabinets, countertops)", quantity: 1, unit: "flat", unitPrice: 2200 },
+        { id: "li-2", description: "Drywall supply & installation", quantity: 480, unit: "sqft", unitPrice: 4.5 },
+        { id: "li-3", description: "Cabinet installation (client-supplied)", quantity: 1, unit: "flat", unitPrice: 3800 },
+        { id: "li-4", description: "Plumbing – island sink rough-in & trim", quantity: 1, unit: "flat", unitPrice: 1850 },
+        { id: "li-5", description: "Paint – full kitchen (walls, ceiling, trim)", quantity: 1, unit: "flat", unitPrice: 2400 },
+        { id: "li-6", description: "Labour – general crew (3 workers, 3 weeks)", quantity: 360, unit: "hrs", unitPrice: 65 },
+      ],
+      taxRate: 8.25,
+      subtotal: 37610,
+      tax: 3103,
+      total: 40713,
+      notes: "50% deposit required before work begins. Remaining 50% due upon completion. All labour is warranted for 1 year from completion date. Materials supplied by Rivera Construction are warranted per manufacturer specifications.",
+      validDays: 30,
+      estimatedDuration: "3 weeks",
+      status: "sent",
+      createdAt: "2026-04-17T09:00:00Z",
+      sentAt: "2026-04-17T09:05:00Z",
+    },
+  ],
 };
 
-const DATA_VERSION = "v4";
+const DATA_VERSION = "v5";
 const THREAD_READ_KEY = "@buildflow_thread_read";
 const APPROVAL_VIEWED_KEY = "@buildflow_approval_viewed";
 const ARCHIVED_KEY = "@buildflow_archived";
@@ -933,6 +1004,61 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const addProposal = useCallback(
+    (p: Omit<Proposal, "id" | "createdAt">): Proposal => {
+      const newProposal: Proposal = {
+        ...p,
+        id: `proposal-${Date.now()}`,
+        createdAt: new Date().toISOString(),
+      };
+      persist({ ...data, proposals: [newProposal, ...data.proposals] });
+      return newProposal;
+    },
+    [data, persist]
+  );
+
+  const updateProposalStatus = useCallback(
+    (id: string, status: ProposalStatus, extra?: { changesNote?: string; signedName?: string; signedAt?: string }) => {
+      const now = new Date().toISOString();
+      const updated = data.proposals.map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              status,
+              ...(status === "accepted" ? { acceptedAt: now } : {}),
+              ...(status === "declined" ? { declinedAt: now } : {}),
+              ...(status === "changes_requested" ? { changesRequestedAt: now } : {}),
+              ...(extra?.changesNote ? { changesNote: extra.changesNote } : {}),
+              ...(extra?.signedName ? { signedName: extra.signedName } : {}),
+              ...(extra?.signedAt ? { signedAt: extra.signedAt } : {}),
+            }
+          : p
+      );
+      persist({ ...data, proposals: updated });
+    },
+    [data, persist]
+  );
+
+  const getUserProposals = useCallback(
+    (userId: string, role: string): Proposal[] => {
+      if (role === "builder" || role === "contractor") {
+        return data.proposals.filter((p) => p.senderId === userId);
+      }
+      if (role === "client") {
+        const clientProjects = data.projects.filter((p) => p.clientId === userId);
+        const builderIds = new Set([
+          ...clientProjects.map((p) => p.builderId),
+          ...clientProjects.flatMap((p) => p.contractorIds),
+        ]);
+        return data.proposals.filter(
+          (p) => builderIds.has(p.senderId) && (p.status !== "draft")
+        );
+      }
+      return [];
+    },
+    [data.proposals, data.projects]
+  );
+
   const getTotalUnreadThreadCount = useCallback(
     (userId: string, role: string): number => {
       const userProjectIds = new Set(
@@ -993,6 +1119,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         archivedProjectIds,
         archiveProject,
         unarchiveProject,
+        addProposal,
+        updateProposalStatus,
+        getUserProposals,
       }}
     >
       {children}

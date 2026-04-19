@@ -43,8 +43,8 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
   - `app/(tabs)/index.tsx` — home dashboard
   - `app/(tabs)/messages.tsx` — project messages list
   - `app/(tabs)/projects.tsx` — projects list
-  - `app/(tabs)/approvals.tsx` — approvals center
-  - `app/(tabs)/finance.tsx` — invoices & finance
+  - `app/(tabs)/approvals.tsx` — approvals center (hidden from tab bar, still navigable)
+  - `app/(tabs)/finance.tsx` — invoices & finance (hidden from tab bar, still navigable)
   - `app/project/[id]/index.tsx` — project detail (7 tabs)
   - `app/project/[id]/messages.tsx` — project team chat
 
@@ -60,10 +60,13 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - `components/CreateUpdateSheet.tsx` — reusable bottom-sheet for posting site updates (3 photo slots, 7-category picker, caption, Post gating)
 - `components/MessageBubble.tsx` — message bubbles
 - `components/DevRoleSwitcher.tsx` — dev-only floating role switcher button (__DEV__ only)
+- `components/ProposalCard.tsx` — compact card for proposals with status chip, validity, totals, sender/recipient info
+- `components/ProposalDetailModal.tsx` — full-screen proposal viewer; clients can Accept (e-sign), Request Changes, or Decline
+- `components/CreateProposalModal.tsx` — AI-powered proposal generator; rough notes → Claude → structured line items, summary, notes; manual form + client picker
 
 #### Navigation additions
 - `app/(tabs)/profile.tsx` — avatar header, archive prompts for completed projects, archived list, account info, sign-out
-- `_layout.tsx` — Profile tab added (4th tab)
+- `_layout.tsx` — 5-tab layout: Home, Messages, Projects (merged approvals sub-tab), Schedule, Profile. Approvals and Finance tabs hidden via `href: null` but still routable.
 
 #### Features
 - **Updates Tab** (project detail) — visual feed with category banners, colored photo grids, builder badge, tap-to-detail modal; create update via reusable `CreateUpdateSheet`
@@ -81,7 +84,7 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - `@buildflow_approval_viewed` — approval viewed timestamps (read receipts)
 - `@buildflow_archived` — archived project IDs
 
-#### Demo Data (v4)
+#### Demo Data (v5)
 - 2 demo projects (Riverside Modern Home + Downtown Office Renovation)
 - 7 demo messages including 1 with update photo attachment
 - 3 pending approvals (ready to sign as client)
@@ -90,4 +93,11 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - Multiple invoices (paid, sent, overdue)
 - Change orders (submitted, approved)
 - Files catalog
-- Data versioning via `buildflow_data_version` key to handle schema migrations
+- 1 demo proposal (builder-1 Marcus Rivera → James Thompson, $47,500 kitchen renovation, status: "sent")
+- Data versioning via `buildflow_data_version` key to handle schema migrations (current: v5)
+
+#### AI Integration
+- **Endpoint**: `POST /api/generate-proposal` on the API server (port 8080)
+- **Model**: claude-sonnet-4-6 via `@workspace/integrations-anthropic-ai` (Replit-managed key)
+- **Input**: `roughNotes` string (builder's informal description)
+- **Output**: `{ proposal: { projectSummary, lineItems, notes, estimatedDuration } }`
