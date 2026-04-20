@@ -7,6 +7,7 @@ import React, {
   useState,
 } from "react";
 
+export type CalendarEventType = "milestone" | "site_visit" | "inspection" | "delivery" | "meeting" | "personal_note";
 export type ProjectStatus = "planning" | "active" | "on_hold" | "completed";
 export type ApprovalStatus = "pending" | "approved" | "rejected";
 export type ProposalStatus = "draft" | "sent" | "accepted" | "declined" | "changes_requested";
@@ -221,6 +222,20 @@ export interface Proposal {
   signedAt?: string;
 }
 
+export interface CalendarEvent {
+  id: string;
+  projectId: string;
+  title: string;
+  type: CalendarEventType;
+  description?: string;
+  date: string; // "YYYY-MM-DD"
+  time?: string; // "HH:MM" 24h, optional
+  visibility: "everyone" | "private";
+  createdBy: string;
+  createdByName: string;
+  createdByRole: "builder" | "contractor" | "client";
+}
+
 interface AppData {
   projects: Project[];
   messages: Message[];
@@ -232,6 +247,7 @@ interface AppData {
   invoices: Invoice[];
   files: ProjectFile[];
   proposals: Proposal[];
+  calendarEvents: CalendarEvent[];
 }
 
 interface SignApprovalData {
@@ -271,6 +287,9 @@ interface AppDataContextValue extends AppData {
   addProposal: (p: Omit<Proposal, "id" | "createdAt">) => Proposal;
   updateProposalStatus: (id: string, status: ProposalStatus, extra?: { changesNote?: string; signedName?: string; signedAt?: string }) => void;
   getUserProposals: (userId: string, role: string) => Proposal[];
+  addCalendarEvent: (event: Omit<CalendarEvent, "id">) => void;
+  deleteCalendarEvent: (id: string) => void;
+  getVisibleCalendarEvents: (userId: string, projectIds: string[]) => CalendarEvent[];
 }
 
 const DEMO_DATA: AppData = {
@@ -757,9 +776,47 @@ const DEMO_DATA: AppData = {
       sentAt: "2026-04-17T09:05:00Z",
     },
   ],
+  calendarEvents: [
+    {
+      id: "ce-1", projectId: "proj-1", title: "Framing Complete",
+      type: "milestone", date: "2026-04-07",
+      description: "Second floor framing officially wrapped. Ready for electrical rough-in.",
+      visibility: "everyone", createdBy: "builder-1", createdByName: "Marcus Rivera", createdByRole: "builder",
+    },
+    {
+      id: "ce-2", projectId: "proj-1", title: "Electrical Rough-In Inspection",
+      type: "inspection", date: "2026-04-11", time: "09:00",
+      description: "City inspector on site for electrical rough-in sign-off.",
+      visibility: "everyone", createdBy: "builder-1", createdByName: "Marcus Rivera", createdByRole: "builder",
+    },
+    {
+      id: "ce-3", projectId: "proj-1", title: "Window & Door Delivery",
+      type: "delivery", date: "2026-04-15", time: "13:00",
+      description: "Anderson windows and exterior doors arriving from warehouse.",
+      visibility: "everyone", createdBy: "contractor-1", createdByName: "Sarah Chen", createdByRole: "contractor",
+    },
+    {
+      id: "ce-4", projectId: "proj-1", title: "Client Site Walk",
+      type: "site_visit", date: "2026-04-19", time: "10:00",
+      description: "Walk-through with James to review framing layout and window placements.",
+      visibility: "everyone", createdBy: "builder-1", createdByName: "Marcus Rivera", createdByRole: "builder",
+    },
+    {
+      id: "ce-5", projectId: "proj-1", title: "Review Kitchen Cabinet Plans",
+      type: "personal_note", date: "2026-04-23",
+      description: "Need to go over the cabinet layout before final order is placed.",
+      visibility: "everyone", createdBy: "client-1", createdByName: "James Thompson", createdByRole: "client",
+    },
+    {
+      id: "ce-6", projectId: "proj-1", title: "Roof Sheathing Complete",
+      type: "milestone", date: "2026-04-28",
+      description: "All roof sheathing installed and weatherproof. Ready for roofing crew.",
+      visibility: "everyone", createdBy: "builder-1", createdByName: "Marcus Rivera", createdByRole: "builder",
+    },
+  ],
 };
 
-const DATA_VERSION = "v5";
+const DATA_VERSION = "v6";
 const THREAD_READ_KEY = "@buildflow_thread_read";
 const APPROVAL_VIEWED_KEY = "@buildflow_approval_viewed";
 const ARCHIVED_KEY = "@buildflow_archived";
@@ -1059,6 +1116,33 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [data.proposals, data.projects]
   );
 
+  const addCalendarEvent = useCallback(
+    (event: Omit<CalendarEvent, "id">) => {
+      const newEvent: CalendarEvent = { ...event, id: `ce-${Date.now()}` };
+      persist({ ...data, calendarEvents: [...data.calendarEvents, newEvent] });
+    },
+    [data, persist]
+  );
+
+  const deleteCalendarEvent = useCallback(
+    (id: string) => {
+      persist({ ...data, calendarEvents: data.calendarEvents.filter((e) => e.id !== id) });
+    },
+    [data, persist]
+  );
+
+  const getVisibleCalendarEvents = useCallback(
+    (userId: string, projectIds: string[]): CalendarEvent[] => {
+      return data.calendarEvents.filter((e) => {
+        if (!projectIds.includes(e.projectId)) return false;
+        if (e.type === "milestone") return true;
+        if (e.visibility === "private") return e.createdBy === userId;
+        return true;
+      });
+    },
+    [data.calendarEvents]
+  );
+
   const getTotalUnreadThreadCount = useCallback(
     (userId: string, role: string): number => {
       const userProjectIds = new Set(
@@ -1122,6 +1206,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         addProposal,
         updateProposalStatus,
         getUserProposals,
+        addCalendarEvent,
+        deleteCalendarEvent,
+        getVisibleCalendarEvents,
       }}
     >
       {children}

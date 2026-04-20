@@ -21,9 +21,10 @@ import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData, type DailyUpdate, type UpdateCategory, type ScheduleItem } from "@/context/AppDataContext";
 import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
+import { CalendarView } from "@/components/CalendarView";
 import { useCallback } from "react";
 
-type SubTab = "updates" | "timeline";
+type SubTab = "updates" | "timeline" | "calendar";
 
 const UPDATE_CATEGORIES: { key: UpdateCategory; label: string; icon: string; color: string }[] = [
   { key: "framing",     label: "Framing",     icon: "construct-outline",    color: "#b45309" },
@@ -520,27 +521,31 @@ export default function ScheduleScreen() {
       </View>
 
       <View style={[styles.tabBar, { backgroundColor: colors.navBackground, borderBottomColor: colors.border }]}>
-        {(["updates", "timeline"] as SubTab[]).map((tab) => (
+        {([
+          { key: "updates",  label: "Updates",  icon: "newspaper-outline" },
+          { key: "timeline", label: "Timeline", icon: "git-branch-outline" },
+          { key: "calendar", label: "Calendar", icon: "calendar-outline" },
+        ] as { key: SubTab; label: string; icon: string }[]).map((tab) => (
           <Pressable
-            key={tab}
+            key={tab.key}
             style={[
               styles.tabPill,
-              activeTab === tab && { backgroundColor: colors.primary },
+              activeTab === tab.key && { backgroundColor: colors.primary },
             ]}
-            onPress={() => setActiveTab(tab)}
+            onPress={() => setActiveTab(tab.key)}
           >
             <Ionicons
-              name={tab === "updates" ? "newspaper-outline" : "git-branch-outline"}
+              name={tab.icon as any}
               size={14}
-              color={activeTab === tab ? "#fff" : colors.mutedForeground}
+              color={activeTab === tab.key ? "#fff" : colors.mutedForeground}
             />
             <Text
               style={[
                 styles.tabPillText,
-                { color: activeTab === tab ? "#fff" : colors.mutedForeground },
+                { color: activeTab === tab.key ? "#fff" : colors.mutedForeground },
               ]}
             >
-              {tab === "updates" ? "Updates" : "Timeline"}
+              {tab.label}
             </Text>
           </Pressable>
         ))}
@@ -620,6 +625,12 @@ export default function ScheduleScreen() {
             ))
           )}
         </ScrollView>
+      )}
+
+      {activeTab === "calendar" && (
+        <CalendarView
+          bottomPad={Platform.OS === "web" ? 120 : insets.bottom + 100}
+        />
       )}
 
       <AddUpdateModal

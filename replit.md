@@ -94,7 +94,8 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - Change orders (submitted, approved)
 - Files catalog
 - 1 demo proposal (builder-1 Marcus Rivera → James Thompson, $47,500 kitchen renovation, status: "sent")
-- Data versioning via `buildflow_data_version` key to handle schema migrations (current: v5)
+- 6 demo calendar events on proj-1 (2 milestones, 1 inspection, 1 delivery, 1 site visit, 1 personal note — all in April 2026)
+- Data versioning via `buildflow_data_version` key to handle schema migrations (current: v6)
 
 #### AI Integration
 - **Endpoint**: `POST /api/generate-proposal` on the API server (port 8080)

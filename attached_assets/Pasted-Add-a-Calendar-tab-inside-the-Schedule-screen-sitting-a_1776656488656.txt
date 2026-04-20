@@ -1,0 +1,63 @@
+Add a Calendar tab inside the Schedule screen, sitting alongside the existing Updates and Timeline tabs. It becomes the third tab: Updates · Timeline · Calendar.
+
+The Calendar view — month grid:
+
+Display a standard monthly calendar grid — 7 columns (Sun–Sat), rows of weeks, current month shown by default
+Header shows the month and year (e.g. "April 2026") with a left and right arrow to scroll backwards and forwards through months — no limit on how far you can scroll
+Today's date gets a filled orange circle around the number
+Days that have events on them show a small dot indicator below the date number — one dot if there are 1–2 events, two dots if there are 3 or more. Dot color matches the event type: orange for builder/contractor posts, blue for client notes, green for milestones
+Days with no events show just the number, clean and empty
+Greyed out numbers for days that fall outside the current month (previous/next month overflow days) — visible but muted
+
+
+Adding events:
+All three roles can add events. Tapping any date opens the Day View (see below). Inside the Day View, a "+" button in the top right lets anyone add an event to that date.
+The add event form is a simple bottom sheet with:
+
+Event title — text field, required
+Event type — single select pills: Milestone, Site Visit, Inspection, Delivery, Meeting, Personal Note
+Description — optional text field, 2 lines max
+Who can see this — toggle: "Everyone on project" or "Just me" (private events show with a lock icon on the calendar, only visible to the creator)
+Time — optional time picker, if left blank the event shows as all-day
+Post button — orange, saves the event and returns to Day View
+
+Events created by the builder or contractor are visible to everyone by default. Events created by the client default to "Everyone" but can be switched to private.
+
+Day View — tapping a date:
+Tapping any date on the monthly grid opens a Day View screen. Layout from top to bottom:
+
+Back arrow to return to the calendar
+Date header: "Tuesday, April 22" in large text
+If there are no events: a clean empty state — "Nothing scheduled · Tap + to add" centered on screen
+If there are events: a scrollable list of event cards for that day, sorted by time (all-day events at top, timed events in order below)
+
+Each event card shows:
+
+Colored left border matching the event type
+Event title in bold
+Event type pill label
+Description if present
+Who added it — avatar initials + name + role badge
+Time if set, "All day" if not
+A small lock icon if the event is private
+Swipe left to reveal a delete button — only the creator of the event can delete it
+
+
+General calendar event visibility rules:
+
+Milestone events are visible to all roles always
+Builder and Contractor events default to visible to all
+Client events are visible to all unless marked private
+Private events are only visible to their creator — they show as a greyed locked dot on the calendar grid to the creator only, invisible to everyone else
+
+
+Notification behavior:
+
+When a Builder or Contractor adds a Milestone or Inspection event, the Client receives a push notification: "New milestone added · [Event Title] · [Date]"
+When a Client adds an event visible to everyone, the Builder receives a push notification: "Client added a note · [Event Title] · [Date]"
+No notifications for private events
+
+
+Seed data:
+Add at least 6 events spread across the current month on the demo project so the calendar doesn't look empty — include 2 milestones, 1 inspection, 1 delivery, 1 client note, and 1 site visit on different dates.
+Do not change anything about the Updates or Timeline tabs. Only add the Calendar as a third tab alongside them.
