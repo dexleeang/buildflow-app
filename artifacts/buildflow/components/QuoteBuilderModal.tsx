@@ -37,7 +37,7 @@ interface Props {
 type Step = 0 | 1 | 2;
 
 export default function QuoteBuilderModal({ visible, onClose, projectId, projectAddress }: Props) {
-  const { data, createQuote, sendQuoteForSignature, addQuotePreset } = useAppData();
+  const { quotePresets, createQuote, sendQuoteForSignature, addQuotePreset } = useAppData();
   const { user } = useAuth();
 
   const [step, setStep] = useState<Step>(0);
@@ -87,7 +87,7 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
     onClose();
   }, [reset, onClose]);
 
-  const presets = data.quotePresets.filter((p) => p.category === activeCategory);
+  const presets = quotePresets.filter((p) => p.category === activeCategory);
   const addedInCategory = items.filter((i) => i.category === activeCategory);
 
   const subtotal = items.reduce((s, i) => s + i.total, 0);
