@@ -17,7 +17,7 @@ function ClassicTabLayout() {
   const { user } = useAuth();
   const { getTotalUnread, getPendingApprovals, getTotalUnreadThreadCount, proposals } = useAppData();
   const unreadMessages = user ? getTotalUnread(user.id) : 0;
-  const pendingApprovals = user ? getPendingApprovals(user.id, user.role).length : 0;
+  const pendingApprovals = user ? getPendingApprovals(user.id, user.role, user.email).length : 0;
   const pendingProposals = user?.role === "client"
     ? (proposals ?? []).filter((p) => p.status === "sent").length
     : 0;

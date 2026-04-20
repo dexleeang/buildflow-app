@@ -22,6 +22,7 @@ export default function FinanceScreen() {
   const { user } = useAuth();
   const { invoices, quotes, getUserProjects, getProjectById, sendQuoteForSignature } = useAppData();
   const [filter, setFilter] = useState("all");
+  const [sentIds, setSentIds] = useState<Set<string>>(new Set());
 
   if (!user) return null;
 
@@ -160,31 +161,26 @@ export default function FinanceScreen() {
                       {fmt(q.total)}
                     </Text>
                     {canSend && (
-                      <Pressable
-                        onPress={() =>
-                          Alert.alert(
-                            "Send for Signature",
-                            `Send quote ${q.quoteNumber} (${fmt(q.total)}) to the client for signing?`,
-                            [
-                              { text: "Cancel", style: "cancel" },
-                              {
-                                text: "Send",
-                                onPress: () => {
-                                  sendQuoteForSignature(q.id, user.name, user.role);
-                                  Alert.alert("Sent!", "Quote has been sent for client signature.");
-                                },
-                              },
-                            ]
-                          )
-                        }
-                        style={({ pressed }) => [
-                          styles.sendBtn,
-                          { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
-                        ]}
-                      >
-                        <Ionicons name="send-outline" size={12} color="#fff" />
-                        <Text style={styles.sendBtnText}>Send for Signature</Text>
-                      </Pressable>
+                      sentIds.has(q.id) ? (
+                        <View style={[styles.sendBtn, { backgroundColor: "#22c55e" }]}>
+                          <Ionicons name="checkmark-circle-outline" size={12} color="#fff" />
+                          <Text style={styles.sendBtnText}>Sent for Signature</Text>
+                        </View>
+                      ) : (
+                        <Pressable
+                          onPress={() => {
+                            sendQuoteForSignature(q.id, user.fullName, user.role);
+                            setSentIds((prev) => new Set([...prev, q.id]));
+                          }}
+                          style={({ pressed }) => [
+                            styles.sendBtn,
+                            { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
+                          ]}
+                        >
+                          <Ionicons name="send-outline" size={12} color="#fff" />
+                          <Text style={styles.sendBtnText}>Send for Signature</Text>
+                        </Pressable>
+                      )
                     )}
                   </View>
                 </View>

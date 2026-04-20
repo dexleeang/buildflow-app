@@ -12,6 +12,7 @@ import {
   KeyboardAvoidingView,
   ActivityIndicator,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAppData, QuoteCategory, QUOTE_CATEGORY_LABELS, QuoteItem, QuotePreset } from "../context/AppDataContext";
 import { useAuth } from "../context/AuthContext";
 
@@ -45,8 +46,12 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
   const [quoteNumber, setQuoteNumber] = useState("");
   const [companyName, setCompanyName] = useState("Marcus Rivera Contracting");
   const [clientName, setClientName] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [address, setAddress] = useState(projectAddress ?? "");
+
+  const [sent, setSent] = useState(false);
+  const [sentToEmail, setSentToEmail] = useState("");
 
   const [activeCategory, setActiveCategory] = useState<QuoteCategory>("pre_construction");
   const [items, setItems] = useState<QuoteItem[]>([]);
@@ -72,6 +77,7 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
     setStep(0);
     setQuoteNumber("");
     setClientName("");
+    setClientEmail("");
     setClientPhone("");
     setAddress(projectAddress ?? "");
     setItems([]);
@@ -80,6 +86,8 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
     setCustomQty("1");
     setSaveToLib(false);
     setActiveCategory("pre_construction");
+    setSent(false);
+    setSentToEmail("");
   }, [projectAddress]);
 
   const handleClose = useCallback(() => {
@@ -202,6 +210,7 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
           quoteNumber: quoteNumber.trim(),
           companyName: companyName.trim(),
           clientName: clientName.trim(),
+          clientEmail: clientEmail.trim(),
           clientPhone: clientPhone.trim(),
           projectAddress: address.trim(),
           status: "draft",
@@ -209,12 +218,11 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
           taxRate: 0.13,
           legalText,
         },
-        user?.name ?? "Builder",
+        user?.fullName ?? "Builder",
         user?.role ?? "builder"
       );
-      Alert.alert("Quote Sent!", "The quote has been sent for client signature.", [
-        { text: "OK", onPress: handleClose },
-      ]);
+      setSentToEmail(clientEmail.trim());
+      setSent(true);
     } finally {
       setSending(false);
     }
@@ -230,6 +238,7 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
       quoteNumber: quoteNumber.trim() || "DRAFT",
       companyName: companyName.trim(),
       clientName: clientName.trim(),
+      clientEmail: clientEmail.trim(),
       clientPhone: clientPhone.trim(),
       projectAddress: address.trim(),
       status: "draft",
@@ -247,82 +256,99 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <View style={s.container}>
-          <View style={s.header}>
-            <TouchableOpacity onPress={handleSaveDraft}>
-              <Text style={s.headerLink}>Save Draft</Text>
-            </TouchableOpacity>
-            <Text style={s.headerTitle}>New Quote</Text>
-            <TouchableOpacity onPress={handleClose}>
-              <Text style={s.headerLink}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={s.stepBar}>
-            {(["Client Info", "Line Items", "Preview"] as string[]).map((label, i) => (
-              <TouchableOpacity
-                key={label}
-                style={[s.stepItem, step === i && s.stepItemActive]}
-                onPress={() => {
-                  if (i === 1 && step === 0 && !quoteNumber.trim()) {
-                    Alert.alert("Enter quote number first");
-                    return;
-                  }
-                  setStep(i as Step);
-                }}
-              >
-                <Text style={[s.stepNum, step === i && s.stepNumActive]}>{i + 1}</Text>
-                <Text style={[s.stepLabel, step === i && s.stepLabelActive]}>{label}</Text>
+          {sent ? (
+            <View style={s.successScreen}>
+              <Ionicons name="checkmark-circle" size={72} color="#22c55e" />
+              <Text style={s.successTitle}>Quote Sent!</Text>
+              <Text style={s.successSub}>
+                {sentToEmail
+                  ? `An email invitation has been sent to\n${sentToEmail}`
+                  : `Quote has been sent for ${clientName || "client"} to review and sign.`}
+              </Text>
+              <Text style={s.successNote}>
+                When the client logs into BuildFlow with their email, the quote will appear in their pending approvals for signature.
+              </Text>
+              <TouchableOpacity style={s.primaryBtn} onPress={handleClose}>
+                <Text style={s.primaryBtnText}>Done</Text>
               </TouchableOpacity>
-            ))}
-          </View>
+            </View>
+          ) : (
+            <>
+              <View style={s.header}>
+                <TouchableOpacity onPress={handleSaveDraft}>
+                  <Text style={s.headerLink}>Save Draft</Text>
+                </TouchableOpacity>
+                <Text style={s.headerTitle}>New Quote</Text>
+                <TouchableOpacity onPress={handleClose}>
+                  <Text style={s.headerLink}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
 
-          {step === 0 && <StepClientInfo {...{ quoteNumber, setQuoteNumber, companyName, setCompanyName, clientName, setClientName, clientPhone, setClientPhone, address, setAddress, onNext: () => setStep(1) }} />}
-          {step === 1 && (
-            <StepLineItems
-              categories={CATEGORIES}
-              activeCategory={activeCategory}
-              setActiveCategory={setActiveCategory}
-              presets={presets}
-              addedInCategory={addedInCategory}
-              items={items}
-              addPreset={addPreset}
-              removeItem={removeItem}
-              updateItemPrice={updateItemPrice}
-              updateItemQty={updateItemQty}
-              customDesc={customDesc}
-              setCustomDesc={setCustomDesc}
-              customPrice={customPrice}
-              setCustomPrice={setCustomPrice}
-              customQty={customQty}
-              setCustomQty={setCustomQty}
-              saveToLib={saveToLib}
-              setSaveToLib={setSaveToLib}
-              dictating={dictating}
-              startDictation={startDictation}
-              addCustomItem={addCustomItem}
-              categoryItemCount={categoryItemCount}
-              onBack={() => setStep(0)}
-              onNext={() => setStep(2)}
-              categoryScrollRef={categoryScrollRef}
-            />
-          )}
-          {step === 2 && (
-            <StepPreview
-              quoteNumber={quoteNumber}
-              companyName={companyName}
-              clientName={clientName}
-              clientPhone={clientPhone}
-              address={address}
-              items={items}
-              subtotal={subtotal}
-              tax={tax}
-              total={total}
-              legalText={legalText}
-              setLegalText={setLegalText}
-              onBack={() => setStep(1)}
-              onSend={handleSend}
-              sending={sending}
-            />
+              <View style={s.stepBar}>
+                {(["Client Info", "Line Items", "Preview"] as string[]).map((label, i) => (
+                  <TouchableOpacity
+                    key={label}
+                    style={[s.stepItem, step === i && s.stepItemActive]}
+                    onPress={() => {
+                      if (i === 1 && step === 0 && !quoteNumber.trim()) return;
+                      setStep(i as Step);
+                    }}
+                  >
+                    <Text style={[s.stepNum, step === i && s.stepNumActive]}>{i + 1}</Text>
+                    <Text style={[s.stepLabel, step === i && s.stepLabelActive]}>{label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {step === 0 && <StepClientInfo {...{ quoteNumber, setQuoteNumber, companyName, setCompanyName, clientName, setClientName, clientEmail, setClientEmail, clientPhone, setClientPhone, address, setAddress, onNext: () => setStep(1) }} />}
+              {step === 1 && (
+                <StepLineItems
+                  categories={CATEGORIES}
+                  activeCategory={activeCategory}
+                  setActiveCategory={setActiveCategory}
+                  presets={presets}
+                  addedInCategory={addedInCategory}
+                  items={items}
+                  addPreset={addPreset}
+                  removeItem={removeItem}
+                  updateItemPrice={updateItemPrice}
+                  updateItemQty={updateItemQty}
+                  customDesc={customDesc}
+                  setCustomDesc={setCustomDesc}
+                  customPrice={customPrice}
+                  setCustomPrice={setCustomPrice}
+                  customQty={customQty}
+                  setCustomQty={setCustomQty}
+                  saveToLib={saveToLib}
+                  setSaveToLib={setSaveToLib}
+                  dictating={dictating}
+                  startDictation={startDictation}
+                  addCustomItem={addCustomItem}
+                  categoryItemCount={categoryItemCount}
+                  onBack={() => setStep(0)}
+                  onNext={() => setStep(2)}
+                  categoryScrollRef={categoryScrollRef}
+                />
+              )}
+              {step === 2 && (
+                <StepPreview
+                  quoteNumber={quoteNumber}
+                  companyName={companyName}
+                  clientName={clientName}
+                  clientPhone={clientPhone}
+                  address={address}
+                  items={items}
+                  subtotal={subtotal}
+                  tax={tax}
+                  total={total}
+                  legalText={legalText}
+                  setLegalText={setLegalText}
+                  onBack={() => setStep(1)}
+                  onSend={handleSend}
+                  sending={sending}
+                />
+              )}
+            </>
           )}
         </View>
       </KeyboardAvoidingView>
@@ -334,6 +360,7 @@ function StepClientInfo({
   quoteNumber, setQuoteNumber,
   companyName, setCompanyName,
   clientName, setClientName,
+  clientEmail, setClientEmail,
   clientPhone, setClientPhone,
   address, setAddress,
   onNext,
@@ -341,6 +368,7 @@ function StepClientInfo({
   quoteNumber: string; setQuoteNumber: (v: string) => void;
   companyName: string; setCompanyName: (v: string) => void;
   clientName: string; setClientName: (v: string) => void;
+  clientEmail: string; setClientEmail: (v: string) => void;
   clientPhone: string; setClientPhone: (v: string) => void;
   address: string; setAddress: (v: string) => void;
   onNext: () => void;
@@ -382,6 +410,22 @@ function StepClientInfo({
           value={clientName}
           onChangeText={setClientName}
         />
+      </View>
+
+      <View style={s.fieldGroup}>
+        <Text style={s.fieldLabel}>CLIENT EMAIL *</Text>
+        <TextInput
+          style={s.input}
+          placeholder="client@email.com"
+          placeholderTextColor="#64748b"
+          value={clientEmail}
+          onChangeText={setClientEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+        />
+        <Text style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>
+          The client will see this quote when they log in with this email
+        </Text>
       </View>
 
       <View style={s.fieldGroup}>
@@ -725,6 +769,10 @@ function StepPreview({
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0f172a" },
+  successScreen: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 16 },
+  successTitle: { fontSize: 26, fontWeight: "700", color: "#fff", textAlign: "center" },
+  successSub: { fontSize: 15, color: "#94a3b8", textAlign: "center", lineHeight: 22 },
+  successNote: { fontSize: 13, color: "#64748b", textAlign: "center", lineHeight: 20, borderRadius: 10, backgroundColor: "#1e293b", padding: 14 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: Platform.OS === "ios" ? 56 : 20, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: "#1e293b" },
   headerTitle: { fontSize: 17, fontWeight: "700", color: "#f8fafc" },
   headerLink: { fontSize: 15, color: "#f97316" },

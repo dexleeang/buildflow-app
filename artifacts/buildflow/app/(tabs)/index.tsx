@@ -117,7 +117,7 @@ function ClientHome() {
 
   const projects = getUserProjects(user.id, user.role);
   const mainProject = projects[0];
-  const pendingApprovals = getPendingApprovals(user.id, user.role);
+  const pendingApprovals = getPendingApprovals(user.id, user.role, user.email);
   const firstName = user.fullName.split(/[& ,]/)[0];
   const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
 
@@ -324,7 +324,7 @@ function BuilderHome() {
   const projects = getUserProjects(user.id, user.role);
   const activeProject = projects[activeProjectIndex] ?? projects[0];
 
-  const pendingApprovals = getPendingApprovals(user.id, user.role);
+  const pendingApprovals = getPendingApprovals(user.id, user.role, user.email);
   const projectApprovals = activeProject ? pendingApprovals.filter((a) => a.projectId === activeProject.id) : [];
 
   const projectInvoices = activeProject

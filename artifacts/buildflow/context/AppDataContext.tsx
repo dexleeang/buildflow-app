@@ -96,6 +96,7 @@ export interface Quote {
   quoteNumber?: string;
   companyName?: string;
   clientName?: string;
+  clientEmail?: string;
   clientPhone?: string;
   projectAddress?: string;
   status: QuoteStatus;
@@ -306,7 +307,7 @@ interface AppDataContextValue extends AppData {
   getProjectFiles: (projectId: string) => ProjectFile[];
   getProjectQuote: (projectId: string) => Quote | undefined;
   getUserProjects: (userId: string, role: string) => Project[];
-  getPendingApprovals: (userId: string, role: string) => Approval[];
+  getPendingApprovals: (userId: string, role: string, userEmail?: string) => Approval[];
   addMessage: (msg: Omit<Message, "id" | "timestamp" | "isRead">) => void;
   addDailyUpdate: (update: Omit<DailyUpdate, "id">) => void;
   updateApproval: (id: string, status: ApprovalStatus) => void;
@@ -1001,12 +1002,22 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const getPendingApprovals = useCallback(
-    (userId: string, role: string) => {
+    (userId: string, role: string, userEmail?: string) => {
       const userProjects = getUserProjects(userId, role);
       const projectIds = new Set(userProjects.map((p) => p.id));
-      return data.approvals.filter((a) => a.status === "pending" && projectIds.has(a.projectId));
+      const projectApprovals = data.approvals.filter(
+        (a) => a.status === "pending" && projectIds.has(a.projectId)
+      );
+      if (!userEmail || role !== "client") return projectApprovals;
+      const seen = new Set(projectApprovals.map((a) => a.id));
+      const emailApprovals = data.approvals.filter((a) => {
+        if (a.status !== "pending" || !a.quoteId || seen.has(a.id)) return false;
+        const q = data.quotes.find((q) => q.id === a.quoteId);
+        return q?.clientEmail?.toLowerCase() === userEmail.toLowerCase();
+      });
+      return [...projectApprovals, ...emailApprovals];
     },
-    [data.approvals, getUserProjects]
+    [data.approvals, data.quotes, getUserProjects]
   );
 
   const addMessage = useCallback(

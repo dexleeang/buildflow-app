@@ -53,7 +53,7 @@ export default function ProjectsScreen() {
 
   const allProjects = getUserProjects(user.id, user.role);
   const allProposals = getUserProposals(user.id, user.role);
-  const pendingApprovals = getPendingApprovals(user.id, user.role);
+  const pendingApprovals = getPendingApprovals(user.id, user.role, user.email);
 
   // Project filtering
   const filtered = allProjects.filter((p) => {
