@@ -95,7 +95,19 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - Files catalog
 - 1 demo proposal (builder-1 Marcus Rivera → James Thompson, $47,500 kitchen renovation, status: "sent")
 - 6 demo calendar events on proj-1 (2 milestones, 1 inspection, 1 delivery, 1 site visit, 1 personal note — all in April 2026)
-- Data versioning via `buildflow_data_version` key to handle schema migrations (current: v6)
+- Data versioning via `buildflow_data_version` key to handle schema migrations (current: v7)
+
+#### Quote Builder
+- **Entry point**: Builder/Contractor only — `+` button on Projects tab → "New Quote"
+- **Components**: `QuoteBuilderModal.tsx` (3-step builder) + `QuoteViewModal.tsx` (client signing view)
+- **Step 1 — Client Info**: Quote number, company name, client name, client phone, project address
+- **Step 2 — Line Items**: 6 category pills (Pre-Construction, Demolition, Construction, Mechanical, Finishes, General Items); each category shows preset library + added items + custom entry form with mic dictation button (Web Speech API); toggle to save custom items to library
+- **Step 3 — Preview**: Full quote preview grouped by category with sub-totals; HST 13% calculation; editable terms & conditions; "Send for Signature" creates an Approval record with `quoteId` reference
+- **Client flow**: Approval card in Approvals tab shows "View & Sign Quote" button → opens QuoteViewModal → typed e-signature + checkbox acknowledgement → signs quote + approval simultaneously
+- **Preset library**: 35 built-in presets seeded from Pine Glen Homes PDF across all 6 categories; custom presets persist in `quotePresets` array in AppData; `addQuotePreset` / `removeQuotePreset` context functions
+- **New context functions**: `createQuote`, `updateQuote`, `sendQuoteForSignature`, `addApproval`, `addQuotePreset`, `removeQuotePreset`, `getQuoteById`
+- **Quote interface additions**: `quoteNumber`, `companyName`, `clientName`, `clientPhone`, `projectAddress`, `quoteNumber`, `taxRate`, `sentAt`, `legalText`, `signedName`, `signedAt`
+- **Approval interface addition**: `quoteId` optional field links approval to a Quote record
 
 #### Voice AI Assistant
 - **Entry point**: Microphone icon in every tab screen header (Builder/Contractor only, hidden from Clients)

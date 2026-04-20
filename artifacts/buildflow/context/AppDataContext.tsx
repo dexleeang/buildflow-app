@@ -13,6 +13,22 @@ export type ApprovalStatus = "pending" | "approved" | "rejected";
 export type ProposalStatus = "draft" | "sent" | "accepted" | "declined" | "changes_requested";
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue" | "partial";
 export type QuoteStatus = "draft" | "sent" | "approved" | "rejected" | "revised";
+export type QuoteCategory =
+  | "pre_construction"
+  | "demolition"
+  | "construction"
+  | "mechanical"
+  | "finishes"
+  | "general";
+
+export const QUOTE_CATEGORY_LABELS: Record<QuoteCategory, string> = {
+  pre_construction: "Pre-Construction",
+  demolition: "Demolition",
+  construction: "Construction",
+  mechanical: "Mechanical",
+  finishes: "Finishes",
+  general: "General Items",
+};
 export type ChangeOrderStatus = "draft" | "submitted" | "approved" | "rejected";
 export type ScheduleStatus = "upcoming" | "in_progress" | "delayed" | "completed";
 export type UpdateCategory =
@@ -77,21 +93,42 @@ export interface Message {
 export interface Quote {
   id: string;
   projectId: string;
+  quoteNumber?: string;
+  companyName?: string;
+  clientName?: string;
+  clientPhone?: string;
+  projectAddress?: string;
   status: QuoteStatus;
   items: QuoteItem[];
   subtotal: number;
   tax: number;
+  taxRate?: number;
   total: number;
   createdAt: string;
+  sentAt?: string;
   notes?: string;
+  legalText?: string;
+  signedName?: string;
+  signedAt?: string;
 }
 
 export interface QuoteItem {
   id: string;
+  category?: QuoteCategory;
   description: string;
   quantity: number;
+  unit?: string;
   unitPrice: number;
   total: number;
+}
+
+export interface QuotePreset {
+  id: string;
+  category: QuoteCategory;
+  description: string;
+  defaultUnitPrice: number;
+  unit: string;
+  isCustom?: boolean;
 }
 
 export interface Approval {
@@ -106,6 +143,7 @@ export interface Approval {
   status: ApprovalStatus;
   createdAt: string;
   description?: string;
+  quoteId?: string;
   signedName?: string;
   signatureType?: "typed" | "drawn";
   signedAt?: string;
@@ -241,6 +279,7 @@ interface AppData {
   projects: Project[];
   messages: Message[];
   quotes: Quote[];
+  quotePresets: QuotePreset[];
   approvals: Approval[];
   dailyUpdates: DailyUpdate[];
   scheduleItems: ScheduleItem[];
@@ -292,6 +331,13 @@ interface AppDataContextValue extends AppData {
   addCalendarEvent: (event: Omit<CalendarEvent, "id">) => void;
   deleteCalendarEvent: (id: string) => void;
   getVisibleCalendarEvents: (userId: string, projectIds: string[]) => CalendarEvent[];
+  createQuote: (q: Omit<Quote, "id" | "createdAt" | "subtotal" | "tax" | "total">) => Quote;
+  updateQuote: (id: string, updates: Partial<Quote>) => void;
+  sendQuoteForSignature: (quoteId: string, createdByName: string, createdByRole: string) => void;
+  addApproval: (approval: Omit<Approval, "id">) => void;
+  addQuotePreset: (preset: Omit<QuotePreset, "id">) => void;
+  removeQuotePreset: (id: string) => void;
+  getQuoteById: (id: string) => Quote | undefined;
 }
 
 const DEMO_DATA: AppData = {
@@ -816,9 +862,46 @@ const DEMO_DATA: AppData = {
       visibility: "everyone", createdBy: "builder-1", createdByName: "Marcus Rivera", createdByRole: "builder",
     },
   ],
+  quotePresets: [
+    { id: "qp-1",  category: "pre_construction", description: "Supply and Install a temporary fence at front of property", defaultUnitPrice: 850,   unit: "ea" },
+    { id: "qp-2",  category: "pre_construction", description: "Supply a temporary bathroom for 3 months",                 defaultUnitPrice: 1200,  unit: "ea" },
+    { id: "qp-3",  category: "pre_construction", description: "Site survey and layout",                                   defaultUnitPrice: 450,   unit: "ea" },
+    { id: "qp-4",  category: "pre_construction", description: "Hoarding and site safety fencing",                        defaultUnitPrice: 1100,  unit: "ea" },
+    { id: "qp-5",  category: "demolition",        description: "Remove and dispose of all construction debris",           defaultUnitPrice: 1500,  unit: "ea" },
+    { id: "qp-6",  category: "demolition",        description: "Remove and dispose of existing structure",                defaultUnitPrice: 3200,  unit: "ea" },
+    { id: "qp-7",  category: "demolition",        description: "Disposal of all debris",                                  defaultUnitPrice: 800,   unit: "ea" },
+    { id: "qp-8",  category: "demolition",        description: "Remove and dispose of steel beams",                      defaultUnitPrice: 1200,  unit: "ea" },
+    { id: "qp-9",  category: "demolition",        description: "Selective interior demolition",                           defaultUnitPrice: 2400,  unit: "ea" },
+    { id: "qp-10", category: "construction",      description: "Supply and Install metal roofing repairs",                defaultUnitPrice: 4500,  unit: "ea" },
+    { id: "qp-11", category: "construction",      description: "Supply and Install concrete foundation walls",            defaultUnitPrice: 8500,  unit: "ea" },
+    { id: "qp-12", category: "construction",      description: "Supply and Install aluminum soffit on remaining areas",   defaultUnitPrice: 2200,  unit: "ea" },
+    { id: "qp-13", category: "construction",      description: "Supply and Install 5\" aluminum eavestrough, downspout and flashing", defaultUnitPrice: 1800, unit: "ea" },
+    { id: "qp-14", category: "construction",      description: "Supply and Install caulking to all windows and doors",   defaultUnitPrice: 650,   unit: "ea" },
+    { id: "qp-15", category: "construction",      description: "Supply and Install wood/stud framing",                   defaultUnitPrice: 12000, unit: "ea" },
+    { id: "qp-16", category: "construction",      description: "Supply and Install exterior aluminum railing system",    defaultUnitPrice: 3800,  unit: "ea" },
+    { id: "qp-17", category: "construction",      description: "Supply and Install Indiana natural stone on chimney",    defaultUnitPrice: 5200,  unit: "ea" },
+    { id: "qp-18", category: "mechanical",        description: "Reset all existing electrical pot lights in soffit",     defaultUnitPrice: 1200,  unit: "ea" },
+    { id: "qp-19", category: "mechanical",        description: "Supply and Install doorbell rough in",                   defaultUnitPrice: 280,   unit: "ea" },
+    { id: "qp-20", category: "mechanical",        description: "Supply and Install two receptacles",                     defaultUnitPrice: 380,   unit: "ea" },
+    { id: "qp-21", category: "mechanical",        description: "Provide gas hook up to BBQ",                             defaultUnitPrice: 650,   unit: "ea" },
+    { id: "qp-22", category: "mechanical",        description: "Supply and Install four 8\" outdoor speakers on SONOS",  defaultUnitPrice: 2400,  unit: "ea" },
+    { id: "qp-23", category: "mechanical",        description: "HVAC rough-in and installation",                         defaultUnitPrice: 8500,  unit: "ea" },
+    { id: "qp-24", category: "mechanical",        description: "Plumbing rough-in",                                      defaultUnitPrice: 6200,  unit: "ea" },
+    { id: "qp-25", category: "finishes",          description: "Supply and Install built-in Napoleon BBQ",               defaultUnitPrice: 3800,  unit: "ea" },
+    { id: "qp-26", category: "finishes",          description: "Supply and Install quartz countertop",                   defaultUnitPrice: 2200,  unit: "ea" },
+    { id: "qp-27", category: "finishes",          description: "Supply and Install ceramic tile flooring",               defaultUnitPrice: 4500,  unit: "ea" },
+    { id: "qp-28", category: "finishes",          description: "Supply and Install custom cabinetry",                    defaultUnitPrice: 8500,  unit: "ea" },
+    { id: "qp-29", category: "finishes",          description: "Supply and Install hardwood flooring",                   defaultUnitPrice: 6800,  unit: "ea" },
+    { id: "qp-30", category: "finishes",          description: "Interior painting — walls and trim",                     defaultUnitPrice: 3200,  unit: "ea" },
+    { id: "qp-31", category: "general",           description: "Supply garbage bins for general debris",                 defaultUnitPrice: 450,   unit: "ea" },
+    { id: "qp-32", category: "general",           description: "Supply all required labour",                             defaultUnitPrice: 0,     unit: "ea" },
+    { id: "qp-33", category: "general",           description: "Provide a site supervisor for the entire duration",      defaultUnitPrice: 6500,  unit: "ea" },
+    { id: "qp-34", category: "general",           description: "Permit and inspection fees",                             defaultUnitPrice: 1200,  unit: "ea" },
+    { id: "qp-35", category: "general",           description: "Project management and coordination",                    defaultUnitPrice: 4500,  unit: "ea" },
+  ],
 };
 
-const DATA_VERSION = "v6";
+const DATA_VERSION = "v7";
 const THREAD_READ_KEY = "@buildflow_thread_read";
 const APPROVAL_VIEWED_KEY = "@buildflow_approval_viewed";
 const ARCHIVED_KEY = "@buildflow_archived";
@@ -987,6 +1070,94 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       persist({ ...data, changeOrders: [...data.changeOrders, newCo] });
     },
     [data, persist]
+  );
+
+  const createQuote = useCallback(
+    (q: Omit<Quote, "id" | "createdAt" | "subtotal" | "tax" | "total">): Quote => {
+      const subtotal = q.items.reduce((s, i) => s + i.total, 0);
+      const taxRate = q.taxRate ?? 0.13;
+      const tax = Math.round(subtotal * taxRate);
+      const newQ: Quote = {
+        ...q,
+        id: `quote-${Date.now()}`,
+        createdAt: new Date().toISOString(),
+        subtotal,
+        tax,
+        total: subtotal + tax,
+      };
+      persist({ ...data, quotes: [...data.quotes, newQ] });
+      return newQ;
+    },
+    [data, persist]
+  );
+
+  const updateQuote = useCallback(
+    (id: string, updates: Partial<Quote>) => {
+      const updated = data.quotes.map((q) => {
+        if (q.id !== id) return q;
+        const merged = { ...q, ...updates };
+        const subtotal = merged.items.reduce((s, i) => s + i.total, 0);
+        const taxRate = merged.taxRate ?? 0.13;
+        const tax = Math.round(subtotal * taxRate);
+        return { ...merged, subtotal, tax, total: subtotal + tax };
+      });
+      persist({ ...data, quotes: updated });
+    },
+    [data, persist]
+  );
+
+  const addApproval = useCallback(
+    (approval: Omit<Approval, "id">) => {
+      const newA: Approval = { ...approval, id: `appr-${Date.now()}` };
+      persist({ ...data, approvals: [...data.approvals, newA] });
+    },
+    [data, persist]
+  );
+
+  const sendQuoteForSignature = useCallback(
+    (quoteId: string, createdByName: string, createdByRole: string) => {
+      const quote = data.quotes.find((q) => q.id === quoteId);
+      if (!quote) return;
+      const updatedQuotes = data.quotes.map((q) =>
+        q.id === quoteId ? { ...q, status: "sent" as QuoteStatus, sentAt: new Date().toISOString() } : q
+      );
+      const newApproval: Approval = {
+        id: `appr-${Date.now()}`,
+        projectId: quote.projectId,
+        type: "quote",
+        title: `Quote ${quote.quoteNumber ?? ""} — ${quote.clientName ?? "Client"}`.trim(),
+        submittedBy: createdByName,
+        submittedByRole: createdByRole,
+        priceImpact: quote.total,
+        scheduleImpact: 0,
+        status: "pending",
+        createdAt: new Date().toISOString(),
+        description: `${quote.items.length} line item${quote.items.length !== 1 ? "s" : ""} — Total: $${quote.total.toLocaleString()}`,
+        quoteId,
+      };
+      persist({ ...data, quotes: updatedQuotes, approvals: [...data.approvals, newApproval] });
+    },
+    [data, persist]
+  );
+
+  const addQuotePreset = useCallback(
+    (preset: Omit<QuotePreset, "id">) => {
+      const newP: QuotePreset = { ...preset, id: `qp-${Date.now()}`, isCustom: true };
+      persist({ ...data, quotePresets: [...data.quotePresets, newP] });
+    },
+    [data, persist]
+  );
+
+  const removeQuotePreset = useCallback(
+    (id: string) => {
+      persist({ ...data, quotePresets: data.quotePresets.filter((p) => p.id !== id) });
+    },
+    [data, persist]
+  );
+
+  const getQuoteById = useCallback(
+    (id: string) => data.quotes.find((q) => q.id === id),
+    [data.quotes]
   );
 
   const getTotalUnread = useCallback(
@@ -1220,6 +1391,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         addCalendarEvent,
         deleteCalendarEvent,
         getVisibleCalendarEvents,
+        createQuote,
+        updateQuote,
+        sendQuoteForSignature,
+        addApproval,
+        addQuotePreset,
+        removeQuotePreset,
+        getQuoteById,
       }}
     >
       {children}

@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,6 +21,8 @@ import { ApprovalCard } from "@/components/ApprovalCard";
 import { ProposalCard } from "@/components/ProposalCard";
 import { ProposalDetailModal } from "@/components/ProposalDetailModal";
 import { CreateProposalModal } from "@/components/CreateProposalModal";
+import QuoteBuilderModal from "@/components/QuoteBuilderModal";
+import QuoteViewModal from "@/components/QuoteViewModal";
 
 type SubTab = "projects" | "approvals";
 
@@ -40,6 +43,8 @@ export default function ProjectsScreen() {
   const [selectedProposal, setSelectedProposal] = useState<Proposal | null>(null);
   const [showCreateProposal, setShowCreateProposal] = useState(false);
   const [showActionSheet, setShowActionSheet] = useState(false);
+  const [showQuoteBuilder, setShowQuoteBuilder] = useState(false);
+  const [quoteViewState, setQuoteViewState] = useState<{ quoteId: string; approvalId: string } | null>(null);
 
   if (!user) return null;
 
@@ -279,6 +284,7 @@ export default function ProjectsScreen() {
             ) : (
               filteredApprovals.map((approval) => {
                 const project = getProjectById(approval.projectId);
+                const isQuoteApproval = approval.type === "quote" && !!approval.quoteId;
                 return (
                   <View key={approval.id}>
                     {project && (
@@ -288,12 +294,29 @@ export default function ProjectsScreen() {
                     )}
                     <ApprovalCard
                       approval={approval}
-                      canAct={canActOnApproval}
+                      canAct={canActOnApproval && !isQuoteApproval}
                       viewerRole={user.role}
                       onApprove={handleApprove}
                       onReject={handleReject}
                       loading={loadingApprovalId === approval.id}
                     />
+                    {isQuoteApproval && (
+                      <TouchableOpacity
+                        style={styles.viewQuoteBtn}
+                        onPress={() =>
+                          setQuoteViewState({ quoteId: approval.quoteId!, approvalId: approval.id })
+                        }
+                      >
+                        <Ionicons name="document-text-outline" size={16} color="#fff" />
+                        <Text style={styles.viewQuoteBtnText}>
+                          {approval.status === "approved"
+                            ? "View Signed Quote"
+                            : isClient
+                            ? "View & Sign Quote"
+                            : "View Full Quote"}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 );
               })
@@ -338,6 +361,19 @@ export default function ProjectsScreen() {
               style={[styles.asBtn, { borderBottomColor: colors.border }]}
               onPress={() => {
                 setShowActionSheet(false);
+                setShowQuoteBuilder(true);
+              }}
+            >
+              <Ionicons name="receipt-outline" size={22} color="#22c55e" />
+              <View>
+                <Text style={[styles.asBtnText, { color: colors.foreground }]}>New Quote</Text>
+                <Text style={[styles.asBtnSub, { color: colors.mutedForeground }]}>Build itemized quote for client approval</Text>
+              </View>
+            </Pressable>
+            <Pressable
+              style={[styles.asBtn, { borderBottomColor: colors.border }]}
+              onPress={() => {
+                setShowActionSheet(false);
               }}
             >
               <Ionicons name="business-outline" size={22} color={colors.foreground} />
@@ -352,6 +388,24 @@ export default function ProjectsScreen() {
           </View>
         </Pressable>
       </Modal>
+
+      {/* Quote Builder */}
+      <QuoteBuilderModal
+        visible={showQuoteBuilder}
+        onClose={() => setShowQuoteBuilder(false)}
+        projectId={allProjects[0]?.id ?? "proj-1"}
+        projectAddress={allProjects[0]?.address}
+      />
+
+      {/* Quote View / Sign */}
+      {quoteViewState && (
+        <QuoteViewModal
+          visible={!!quoteViewState}
+          onClose={() => setQuoteViewState(null)}
+          quoteId={quoteViewState.quoteId}
+          approvalId={quoteViewState.approvalId}
+        />
+      )}
     </View>
   );
 }
@@ -439,4 +493,17 @@ const styles = StyleSheet.create({
   asBtnSub: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
   asCancel: { alignItems: "center", paddingVertical: 16, borderTopWidth: 1, marginTop: 4 },
   asCancelText: { fontSize: 15, fontFamily: "Inter_500Medium" },
+  viewQuoteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#f97316",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginHorizontal: 0,
+    marginTop: -4,
+    marginBottom: 12,
+  },
+  viewQuoteBtnText: { fontSize: 14, fontWeight: "700", color: "#fff", flex: 1 },
 });
