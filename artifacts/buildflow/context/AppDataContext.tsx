@@ -334,6 +334,7 @@ interface AppDataContextValue extends AppData {
   createQuote: (q: Omit<Quote, "id" | "createdAt" | "subtotal" | "tax" | "total">) => Quote;
   updateQuote: (id: string, updates: Partial<Quote>) => void;
   sendQuoteForSignature: (quoteId: string, createdByName: string, createdByRole: string) => void;
+  createAndSendQuote: (q: Omit<Quote, "id" | "createdAt" | "subtotal" | "tax" | "total">, createdByName: string, createdByRole: string) => Quote;
   addApproval: (approval: Omit<Approval, "id">) => void;
   addQuotePreset: (preset: Omit<QuotePreset, "id">) => void;
   removeQuotePreset: (id: string) => void;
@@ -1140,6 +1141,42 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [data, persist]
   );
 
+  const createAndSendQuote = useCallback(
+    (q: Omit<Quote, "id" | "createdAt" | "subtotal" | "tax" | "total">, createdByName: string, createdByRole: string): Quote => {
+      const subtotal = q.items.reduce((s, i) => s + i.total, 0);
+      const taxRate = q.taxRate ?? 0.13;
+      const tax = Math.round(subtotal * taxRate);
+      const now = new Date().toISOString();
+      const newQ: Quote = {
+        ...q,
+        id: `quote-${Date.now()}`,
+        createdAt: now,
+        status: "sent" as QuoteStatus,
+        sentAt: now,
+        subtotal,
+        tax,
+        total: subtotal + tax,
+      };
+      const newApproval: Approval = {
+        id: `appr-${Date.now() + 1}`,
+        projectId: newQ.projectId,
+        type: "quote",
+        title: `Quote ${newQ.quoteNumber ?? ""} — ${newQ.clientName ?? "Client"}`.trim(),
+        submittedBy: createdByName,
+        submittedByRole: createdByRole,
+        priceImpact: newQ.total,
+        scheduleImpact: 0,
+        status: "pending",
+        createdAt: now,
+        description: `${newQ.items.length} line item${newQ.items.length !== 1 ? "s" : ""} — Total: $${newQ.total.toLocaleString()}`,
+        quoteId: newQ.id,
+      };
+      persist({ ...data, quotes: [...data.quotes, newQ], approvals: [...data.approvals, newApproval] });
+      return newQ;
+    },
+    [data, persist]
+  );
+
   const addQuotePreset = useCallback(
     (preset: Omit<QuotePreset, "id">) => {
       const newP: QuotePreset = { ...preset, id: `qp-${Date.now()}`, isCustom: true };
@@ -1394,6 +1431,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         createQuote,
         updateQuote,
         sendQuoteForSignature,
+        createAndSendQuote,
         addApproval,
         addQuotePreset,
         removeQuotePreset,

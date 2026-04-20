@@ -37,7 +37,7 @@ interface Props {
 type Step = 0 | 1 | 2;
 
 export default function QuoteBuilderModal({ visible, onClose, projectId, projectAddress }: Props) {
-  const { quotePresets, createQuote, sendQuoteForSignature, addQuotePreset } = useAppData();
+  const { quotePresets, createQuote, createAndSendQuote, addQuotePreset } = useAppData();
   const { user } = useAuth();
 
   const [step, setStep] = useState<Step>(0);
@@ -196,19 +196,22 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
     }
     setSending(true);
     try {
-      const q = createQuote({
-        projectId,
-        quoteNumber: quoteNumber.trim(),
-        companyName: companyName.trim(),
-        clientName: clientName.trim(),
-        clientPhone: clientPhone.trim(),
-        projectAddress: address.trim(),
-        status: "draft",
-        items,
-        taxRate: 0.13,
-        legalText,
-      });
-      sendQuoteForSignature(q.id, user?.name ?? "Builder", user?.role ?? "builder");
+      createAndSendQuote(
+        {
+          projectId,
+          quoteNumber: quoteNumber.trim(),
+          companyName: companyName.trim(),
+          clientName: clientName.trim(),
+          clientPhone: clientPhone.trim(),
+          projectAddress: address.trim(),
+          status: "draft",
+          items,
+          taxRate: 0.13,
+          legalText,
+        },
+        user?.name ?? "Builder",
+        user?.role ?? "builder"
+      );
       Alert.alert("Quote Sent!", "The quote has been sent for client signature.", [
         { text: "OK", onPress: handleClose },
       ]);

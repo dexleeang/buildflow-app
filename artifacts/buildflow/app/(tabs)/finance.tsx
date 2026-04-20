@@ -13,14 +13,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAuth } from "@/context/AuthContext";
-import { useAppData, type Invoice } from "@/context/AppDataContext";
+import { useAppData, type Invoice, type Quote } from "@/context/AppDataContext";
 import { StatusBadge } from "@/components/StatusBadge";
 
 export default function FinanceScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { invoices, quotes, getUserProjects, getProjectById } = useAppData();
+  const { invoices, quotes, getUserProjects, getProjectById, sendQuoteForSignature } = useAppData();
   const [filter, setFilter] = useState("all");
 
   if (!user) return null;
@@ -140,22 +140,53 @@ export default function FinanceScreen() {
             <View style={styles.quoteHeader}>
               <Ionicons name="document-text-outline" size={18} color={colors.primary} />
               <Text style={[styles.quoteTitle, { color: colors.foreground }]}>
-                Approved Quotes
+                Quotes
               </Text>
             </View>
             {userQuotes.map((q) => {
               const project = getProjectById(q.projectId);
+              const isDraft = q.status === "draft";
+              const canSend = isDraft && (user.role === "builder" || user.role === "contractor");
               return (
-                <View key={q.id} style={styles.quoteRow}>
-                  <View>
+                <View key={q.id} style={[styles.quoteRow, isDraft && { flexWrap: "wrap", rowGap: 8 }]}>
+                  <View style={{ flex: 1, minWidth: 120 }}>
                     <Text style={[styles.quoteName, { color: colors.foreground }]} numberOfLines={1}>
-                      {project?.name}
+                      {q.quoteNumber ? `#${q.quoteNumber} · ` : ""}{project?.name}
                     </Text>
                     <StatusBadge status={q.status} size="sm" />
                   </View>
-                  <Text style={[styles.quoteAmount, { color: colors.foreground }]}>
-                    {fmt(q.total)}
-                  </Text>
+                  <View style={{ alignItems: "flex-end", gap: 6 }}>
+                    <Text style={[styles.quoteAmount, { color: colors.foreground }]}>
+                      {fmt(q.total)}
+                    </Text>
+                    {canSend && (
+                      <Pressable
+                        onPress={() =>
+                          Alert.alert(
+                            "Send for Signature",
+                            `Send quote ${q.quoteNumber} (${fmt(q.total)}) to the client for signing?`,
+                            [
+                              { text: "Cancel", style: "cancel" },
+                              {
+                                text: "Send",
+                                onPress: () => {
+                                  sendQuoteForSignature(q.id, user.name, user.role);
+                                  Alert.alert("Sent!", "Quote has been sent for client signature.");
+                                },
+                              },
+                            ]
+                          )
+                        }
+                        style={({ pressed }) => [
+                          styles.sendBtn,
+                          { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
+                        ]}
+                      >
+                        <Ionicons name="send-outline" size={12} color="#fff" />
+                        <Text style={styles.sendBtnText}>Send for Signature</Text>
+                      </Pressable>
+                    )}
+                  </View>
                 </View>
               );
             })}
@@ -447,6 +478,20 @@ const styles = StyleSheet.create({
   payBtnText: {
     color: "#fff",
     fontSize: 14,
+    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
+  },
+  sendBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  sendBtnText: {
+    color: "#fff",
+    fontSize: 12,
     fontWeight: "600",
     fontFamily: "Inter_600SemiBold",
   },

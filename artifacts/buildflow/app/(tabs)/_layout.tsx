@@ -62,14 +62,6 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="messages"
-        options={{
-          title: "Messages",
-          tabBarBadge: unreadMessages > 0 ? unreadMessages : undefined,
-          tabBarIcon: ({ color }) => <Feather name="message-circle" size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
         name="projects"
         options={{
           title: "Projects",
@@ -90,6 +82,14 @@ function ClassicTabLayout() {
         options={{
           title: "Finance",
           tabBarIcon: ({ color }) => <Feather name="dollar-sign" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="messages"
+        options={{
+          title: "Messages",
+          tabBarBadge: unreadMessages > 0 ? unreadMessages : undefined,
+          tabBarIcon: ({ color }) => <Feather name="message-circle" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
