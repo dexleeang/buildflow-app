@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData, type Approval, type ApprovalStatus, type Proposal } from "@/context/AppDataContext";
 import { ProjectCard } from "@/components/ProjectCard";
@@ -102,14 +103,17 @@ export default function ProjectsScreen() {
         <View>
           <Text style={styles.headerTitle}>Projects</Text>
         </View>
-        {isBuilderOrContractor && (
-          <Pressable
-            style={({ pressed }) => [styles.addBtn, { backgroundColor: "#f97316", opacity: pressed ? 0.85 : 1 }]}
-            onPress={() => setShowActionSheet(true)}
-          >
-            <Ionicons name="add" size={20} color="#fff" />
-          </Pressable>
-        )}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <VoiceMicButton />
+          {isBuilderOrContractor && (
+            <Pressable
+              style={({ pressed }) => [styles.addBtn, { backgroundColor: "#f97316", opacity: pressed ? 0.85 : 1 }]}
+              onPress={() => setShowActionSheet(true)}
+            >
+              <Ionicons name="add" size={20} color="#fff" />
+            </Pressable>
+          )}
+        </View>
       </View>
 
       {/* Sub-tab bar */}

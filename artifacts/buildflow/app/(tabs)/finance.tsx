@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData, type Invoice } from "@/context/AppDataContext";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -85,6 +86,7 @@ export default function FinanceScreen() {
         ]}
       >
         <Text style={styles.headerTitle}>Finance</Text>
+        <VoiceMicButton />
       </View>
 
       <ScrollView

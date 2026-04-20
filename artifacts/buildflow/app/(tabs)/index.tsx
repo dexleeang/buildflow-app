@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAppData } from "@/context/AppDataContext";
 import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -64,8 +65,11 @@ function GreetingHeader({
           <Text style={hStyles.greet}>{getGreeting()},</Text>
           <Text style={hStyles.name}>{firstName}</Text>
         </View>
-        <View style={[hStyles.avatar, { backgroundColor: roleColor }]}>
-          <Text style={hStyles.avatarText}>{initials}</Text>
+        <View style={hStyles.rightRow}>
+          <VoiceMicButton />
+          <View style={[hStyles.avatar, { backgroundColor: roleColor }]}>
+            <Text style={hStyles.avatarText}>{initials}</Text>
+          </View>
         </View>
       </View>
       <View style={[hStyles.roleBadge, { backgroundColor: `${roleColor}22`, borderColor: `${roleColor}55` }]}>
@@ -80,6 +84,7 @@ function GreetingHeader({
 const hStyles = StyleSheet.create({
   header: { paddingHorizontal: 24, paddingBottom: 20 },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 12 },
+  rightRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   textBlock: {},
   greet: { fontSize: 14, color: "#64748b", fontFamily: "Inter_400Regular" },
   name: { fontSize: 32, fontWeight: "700", fontFamily: "Inter_700Bold", color: "#fff", marginTop: 2 },

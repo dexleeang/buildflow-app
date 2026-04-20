@@ -126,6 +126,7 @@ export interface DailyUpdate {
   photos: UpdatePhoto[];
   category?: UpdateCategory;
   isOfficialUpdate?: boolean;
+  voicePosted?: boolean;
 }
 
 export interface ScheduleItem {
@@ -272,6 +273,7 @@ interface AppDataContextValue extends AppData {
   updateApproval: (id: string, status: ApprovalStatus) => void;
   signApproval: (id: string, data: SignApprovalData) => void;
   updateChangeOrder: (id: string, status: ChangeOrderStatus) => void;
+  addChangeOrder: (co: Omit<ChangeOrder, "id">) => void;
   getTotalUnread: (userId: string) => number;
   markProjectMessagesRead: (projectId: string, userId: string) => void;
   threadReadAt: Record<string, number>;
@@ -979,6 +981,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [data, persist]
   );
 
+  const addChangeOrder = useCallback(
+    (co: Omit<ChangeOrder, "id">) => {
+      const newCo: ChangeOrder = { ...co, id: `co-${Date.now()}` };
+      persist({ ...data, changeOrders: [...data.changeOrders, newCo] });
+    },
+    [data, persist]
+  );
+
   const getTotalUnread = useCallback(
     (userId: string) => data.messages.filter((m) => !m.isRead && m.senderId !== userId).length,
     [data.messages]
@@ -1191,6 +1201,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         updateApproval,
         signApproval,
         updateChangeOrder,
+        addChangeOrder,
         getTotalUnread,
         markProjectMessagesRead,
         threadReadAt,

@@ -1,0 +1,65 @@
+Add a voice AI assistant to the app. The microphone button lives in the top right header, not floating above the nav bar:
+Entry point — microphone button placement: In the header bar of every screen, place a microphone icon button in the top right corner, sitting directly to the left of the user's profile avatar. It should match the style of the existing header — same size as the avatar, a simple microphone icon in white or muted grey. Visible for Builder and Contractor roles only. Clients do not see it.
+On first tap, before anything else, trigger a microphone permission request:
+iOS system dialog: "BuildFlow would like to access your microphone to accept voice commands for posting updates, scheduling events, and creating approvals."
+Android equivalent permission request
+Use Audio.requestPermissionsAsync() from expo-av
+If denied: show an in-app alert "Microphone access is required for voice commands. Go to Settings > BuildFlow > Microphone to enable it." with an "Open Settings" deep-link button and a "Cancel" button
+If previously denied: skip the system dialog and go straight to the in-app alert
+If granted: proceed immediately to listening mode
+Once permission is granted on first use, subsequent taps go straight to listening — never ask again.
+Listening state: When the microphone button is tapped and permission is granted:
+The microphone icon turns orange and pulses
+A small pill-shaped banner drops down just below the header: "Listening..." in muted text with an animated orange dot
+The rest of the screen stays fully visible and interactive behind it
+Tapping the microphone icon again stops listening and triggers processing
+Auto-stops after 10 seconds of silence
+While processing, the pill banner changes to "Thinking..." with a loading animation.
+AI intent detection — backend endpoint: Create POST /api/voice-command accepting { transcript: string, projectId: string, currentDate: string }.
+Use Anthropic Claude API (claude-sonnet-4-20250514, max_tokens: 500) with this system prompt:
+You are a construction app voice assistant. A builder or contractor
+has spoken a command. Extract the intent and return ONLY valid JSON:
+
+{
+  "intent": "calendar" | "update" | "approval" | "unknown",
+  "confidence": "high" | "low",
+  "data": {
+    // For calendar:
+    "title": "event title",
+    "date": "YYYY-MM-DD",
+    "time": "HH:MM or null",
+    "type": "Milestone|Inspection|Delivery|Meeting|Site Visit",
+    "description": "optional details",
+
+    // For update:
+    "caption": "update text cleaned up professionally",
+    "category": "Framing|Plumbing|Electrical|HVAC|Roofing|Milestone|General",
+
+    // For approval:
+    "title": "change order title",
+    "description": "what the change is",
+    "amount": number or null,
+    "type": "change_order" | "quote"
+  },
+  "confirmationMessage": "plain english summary, e.g. Add a concrete inspection Friday April 25 at 9am"
+}
+
+Today's date is provided. Interpret relative dates like tomorrow,
+next Friday, in 3 days using it. If intent is unclear return
+intent: unknown. Return only JSON, nothing else.
+Confirmation card — before saving anything: When AI returns a result, a card slides up from the bottom of the screen:
+Icon matching the intent — calendar, camera, or checkmark
+The confirmationMessage in large clear text
+Green "Confirm" button and grey "Cancel" button
+If intent is "unknown": "I didn't catch that — try again" with a retry button and example commands: "Try: 'Schedule an inspection for Monday'" or "Post an update, framing is complete'" or "Send a change order for $800 extra electrical work'"
+If confidence is "low": amber banner above the card: "Not sure I got that right — check before confirming"
+Nothing is saved until Confirm is tapped.
+Executing actions on confirm:
+Calendar: call existing addEvent function, navigate to Calendar tab and highlight the new date
+Update: call existing createUpdate with caption and category — post as text-only with no photos, show a microphone badge on the update card in the feed to indicate voice-posted
+Approval: call existing createChangeOrder or createApproval function, mark as pending, send client push notification identical to a manually created approval
+Permission strings in app.json:
+iOS: "NSMicrophoneUsageDescription": "BuildFlow uses your microphone for voice commands to post updates, schedule events, and create approvals hands-free"
+Android: RECORD_AUDIO in the expo plugins block
+Install: npx expo install @react-native-voice/voice expo-av
+Do not move, resize, or change any existing header elements. The microphone icon slots in between the last header element and the profile avatar. All existing manual flows remain completely unchanged.

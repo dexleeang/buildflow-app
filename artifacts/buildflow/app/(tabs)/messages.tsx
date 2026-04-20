@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 
@@ -69,11 +70,14 @@ export default function MessagesScreen() {
         ]}
       >
         <Text style={styles.headerTitle}>Messages</Text>
-        <Pressable
-          style={[styles.composeBtn, { backgroundColor: colors.primary }]}
-        >
-          <Ionicons name="create-outline" size={18} color="#fff" />
-        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <VoiceMicButton />
+          <Pressable
+            style={[styles.composeBtn, { backgroundColor: colors.primary }]}
+          >
+            <Ionicons name="create-outline" size={18} color="#fff" />
+          </Pressable>
+        </View>
       </View>
 
       {/* Search */}

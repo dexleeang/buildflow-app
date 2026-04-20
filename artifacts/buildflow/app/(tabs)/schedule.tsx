@@ -18,6 +18,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
+import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData, type DailyUpdate, type UpdateCategory, type ScheduleItem } from "@/context/AppDataContext";
 import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
@@ -509,15 +510,18 @@ export default function ScheduleScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: topPad + 16, backgroundColor: colors.navBackground }]}>
         <Text style={styles.headerTitle}>Schedule</Text>
-        {canPostUpdates && activeTab === "updates" && (
-          <Pressable
-            style={({ pressed }) => [styles.addBtn, { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 }]}
-            onPress={() => setShowAddModal(true)}
-          >
-            <Feather name="plus" size={16} color="#fff" />
-            <Text style={styles.addBtnText}>Add Update</Text>
-          </Pressable>
-        )}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <VoiceMicButton />
+          {canPostUpdates && activeTab === "updates" && (
+            <Pressable
+              style={({ pressed }) => [styles.addBtn, { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 }]}
+              onPress={() => setShowAddModal(true)}
+            >
+              <Feather name="plus" size={16} color="#fff" />
+              <Text style={styles.addBtnText}>Add Update</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <View style={[styles.tabBar, { backgroundColor: colors.navBackground, borderBottomColor: colors.border }]}>

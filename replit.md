@@ -97,8 +97,19 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - 6 demo calendar events on proj-1 (2 milestones, 1 inspection, 1 delivery, 1 site visit, 1 personal note — all in April 2026)
 - Data versioning via `buildflow_data_version` key to handle schema migrations (current: v6)
 
+#### Voice AI Assistant
+- **Entry point**: Microphone icon in every tab screen header (Builder/Contractor only, hidden from Clients)
+- **Placement**: Left of profile avatar on Home; rightmost header button on all other screens
+- **Web**: Uses Web Speech API (full functionality in browser preview)
+- **Native**: Uses expo-av for permission request; voice transcription requires dev build
+- **States**: idle → listening (orange pulsing mic) → processing → confirming/unknown_result
+- **Overlay**: `VoiceAssistantContext` + `VoiceOverlay` (banner + confirm card) rendered at root layout level
+- **Actions on confirm**: calendar → `addCalendarEvent`, update → `addDailyUpdate` (voicePosted=true), approval → `addChangeOrder`
+- **Permissions**: NSMicrophoneUsageDescription in iOS infoPlist, RECORD_AUDIO in Android
+
 #### AI Integration
-- **Endpoint**: `POST /api/generate-proposal` on the API server (port 8080)
-- **Model**: claude-sonnet-4-6 via `@workspace/integrations-anthropic-ai` (Replit-managed key)
+- **Proposal endpoint**: `POST /api/generate-proposal` — structured cost proposal from rough notes
+- **Voice endpoint**: `POST /api/voice-command` — intent detection from transcript (calendar/update/approval/unknown)
+- **Model**: claude-sonnet-4-5 / claude-sonnet-4-6 via `@workspace/integrations-anthropic-ai` (Replit-managed key)
 - **Input**: `roughNotes` string (builder's informal description)
 - **Output**: `{ proposal: { projectSummary, lineItems, notes, estimatedDuration } }`
