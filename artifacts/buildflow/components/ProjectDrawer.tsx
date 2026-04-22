@@ -23,9 +23,10 @@ interface Props {
   onClose: () => void;
   activeProjectId: string | null;
   onSelectProject: (projectId: string) => void;
+  onAddProject?: () => void;
 }
 
-export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProject }: Props) {
+export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProject, onAddProject }: Props) {
   const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
 
@@ -242,6 +243,7 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
             ) : (
               <Pressable
                 style={({ pressed }) => [d.newProjectBtn, { borderColor: colors.border, opacity: pressed ? 0.8 : 1 }]}
+                onPress={() => { onClose(); onAddProject?.(); }}
               >
                 <Ionicons name="add" size={16} color={colors.mutedForeground} />
                 <Text style={[d.newProjectText, { color: colors.mutedForeground }]}>New Project +</Text>

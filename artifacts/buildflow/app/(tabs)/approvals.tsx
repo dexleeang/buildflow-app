@@ -13,6 +13,7 @@ import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData, type Approval, type ApprovalStatus } from "@/context/AppDataContext";
 import { ApprovalCard } from "@/components/ApprovalCard";
+import { NewProjectActionSheet } from "@/components/NewProjectActionSheet";
 
 export default function ApprovalsScreen() {
   const colors = useColors();
@@ -21,6 +22,9 @@ export default function ApprovalsScreen() {
   const { approvals, getUserProjects, updateApproval, getProjectById } = useAppData();
   const [filter, setFilter] = useState<string>("all");
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [showSheet, setShowSheet] = useState(false);
+
+  const canAdd = user.role === "builder" || user.role === "contractor";
 
   if (!user) return null;
 
@@ -70,8 +74,15 @@ export default function ApprovalsScreen() {
             </Text>
           )}
         </View>
-        <View style={[styles.pendingBadge, { backgroundColor: pendingCount > 0 ? colors.primary : "#334155" }]}>
-          <Text style={styles.pendingBadgeText}>{pendingCount}</Text>
+        <View style={styles.headerRight}>
+          {canAdd && (
+            <Pressable onPress={() => setShowSheet(true)} hitSlop={10}>
+              <Ionicons name="add-circle-outline" size={28} color="#f97316" />
+            </Pressable>
+          )}
+          <View style={[styles.pendingBadge, { backgroundColor: pendingCount > 0 ? colors.primary : "#334155" }]}>
+            <Text style={styles.pendingBadgeText}>{pendingCount}</Text>
+          </View>
         </View>
       </View>
 
@@ -144,12 +155,15 @@ export default function ApprovalsScreen() {
           })
         )}
       </ScrollView>
+
+      <NewProjectActionSheet visible={showSheet} onClose={() => setShowSheet(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 12 },
   header: {
     paddingHorizontal: 20,
     paddingBottom: 16,

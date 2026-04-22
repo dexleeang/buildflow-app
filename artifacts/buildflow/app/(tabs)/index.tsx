@@ -17,6 +17,7 @@ import { useAppData } from "@/context/AppDataContext";
 import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
 import { useNotifications } from "@/hooks/useNotifications";
 import { ProjectDrawer } from "@/components/ProjectDrawer";
+import { NewProjectActionSheet } from "@/components/NewProjectActionSheet";
 
 // ─── Shared greeting logic ────────────────────────────────────────────────────
 
@@ -858,6 +859,7 @@ export default function HomeScreen() {
   const { showBanner, dismissBanner } = useNotifications();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [newProjectSheetOpen, setNewProjectSheetOpen] = useState(false);
 
   if (!user) return null;
 
@@ -891,6 +893,11 @@ export default function HomeScreen() {
         onClose={closeDrawer}
         activeProjectId={activeProjectId}
         onSelectProject={handleSelectProject}
+        onAddProject={() => setNewProjectSheetOpen(true)}
+      />
+      <NewProjectActionSheet
+        visible={newProjectSheetOpen}
+        onClose={() => setNewProjectSheetOpen(false)}
       />
     </View>
   );
