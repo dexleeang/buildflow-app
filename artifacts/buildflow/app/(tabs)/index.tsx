@@ -63,28 +63,30 @@ function GreetingHeader({
 
   return (
     <View style={[hStyles.header, { backgroundColor: colors.navBackground, paddingTop }]}>
-      <View style={hStyles.row}>
-        <View style={hStyles.textBlock}>
-          <Text style={hStyles.greet}>{getGreeting()},</Text>
-          <Text style={hStyles.name}>{firstName}</Text>
-        </View>
-        {/* Right column: avatar on top, hamburger below */}
-        <View style={hStyles.rightCol}>
-          <View style={hStyles.rightRow}>
-            <VoiceMicButton />
-            <View style={[hStyles.avatar, { backgroundColor: roleColor }]}>
-              <Text style={hStyles.avatarText}>{initials}</Text>
-            </View>
+      {/* Row 1: greeting label */}
+      <Text style={hStyles.greet}>{getGreeting()},</Text>
+
+      {/* Row 2: name (left) aligned with avatar (right) */}
+      <View style={hStyles.nameRow}>
+        <Text style={hStyles.name}>{firstName}</Text>
+        <View style={hStyles.avatarRow}>
+          <VoiceMicButton />
+          <View style={[hStyles.avatar, { backgroundColor: roleColor }]}>
+            <Text style={hStyles.avatarText}>{initials}</Text>
           </View>
-          <Pressable onPress={onMenuPress} hitSlop={8} style={hStyles.menuBtn}>
-            <Ionicons name="menu" size={22} color={colors.mutedForeground} />
-          </Pressable>
         </View>
       </View>
-      <View style={[hStyles.roleBadge, { backgroundColor: `${roleColor}22`, borderColor: `${roleColor}55` }]}>
-        <Text style={[hStyles.roleText, { color: roleColor }]}>
-          {role.charAt(0).toUpperCase() + role.slice(1)}
-        </Text>
+
+      {/* Row 3: role pill (left) aligned with hamburger (right) */}
+      <View style={hStyles.badgeRow}>
+        <View style={[hStyles.roleBadge, { backgroundColor: `${roleColor}22`, borderColor: `${roleColor}55` }]}>
+          <Text style={[hStyles.roleText, { color: roleColor }]}>
+            {role.charAt(0).toUpperCase() + role.slice(1)}
+          </Text>
+        </View>
+        <Pressable onPress={onMenuPress} hitSlop={10}>
+          <Ionicons name="menu" size={22} color={colors.mutedForeground} />
+        </Pressable>
       </View>
     </View>
   );
@@ -92,16 +94,14 @@ function GreetingHeader({
 
 const hStyles = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingBottom: 20 },
-  row: { flexDirection: "row", alignItems: "flex-start", marginBottom: 12, gap: 8 },
-  textBlock: { flex: 1 },
-  rightCol: { alignItems: "flex-end", gap: 6 },
-  rightRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  menuBtn: { alignSelf: "flex-end" },
-  greet: { fontSize: 14, color: "#64748b", fontFamily: "Inter_400Regular", paddingTop: 4 },
-  name: { fontSize: 32, fontWeight: "700", fontFamily: "Inter_700Bold", color: "#fff", marginTop: 2 },
+  greet: { fontSize: 14, color: "#64748b", fontFamily: "Inter_400Regular", marginBottom: 4 },
+  nameRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  name: { fontSize: 32, fontWeight: "700", fontFamily: "Inter_700Bold", color: "#fff" },
+  avatarRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   avatarText: { color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold" },
-  roleBadge: { alignSelf: "flex-start", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
+  badgeRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  roleBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20, borderWidth: 1 },
   roleText: { fontSize: 12, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
 });
 
