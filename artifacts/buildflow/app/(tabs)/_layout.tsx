@@ -62,14 +62,6 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="projects"
-        options={{
-          title: "Projects",
-          tabBarBadge: projectsBadge > 0 ? projectsBadge : undefined,
-          tabBarIcon: ({ color }) => <Feather name="briefcase" size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
         name="schedule"
         options={{
           title: "Schedule",
@@ -82,6 +74,14 @@ function ClassicTabLayout() {
         options={{
           title: "Finance",
           tabBarIcon: ({ color }) => <Feather name="dollar-sign" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="approvals"
+        options={{
+          title: "Adjustments",
+          tabBarBadge: pendingApprovals > 0 ? pendingApprovals : undefined,
+          tabBarIcon: ({ color }) => <Feather name="sliders" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -99,8 +99,8 @@ function ClassicTabLayout() {
           tabBarIcon: ({ color }) => <Feather name="user" size={22} color={color} />,
         }}
       />
-      {/* Hidden — moved into Projects sub-tab */}
-      <Tabs.Screen name="approvals" options={{ href: null }} />
+      {/* Hidden — Projects tab replaced by Adjustments */}
+      <Tabs.Screen name="projects" options={{ href: null }} />
     </Tabs>
   );
 }

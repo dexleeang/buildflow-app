@@ -67,7 +67,7 @@ export default function ApprovalsScreen() {
         ]}
       >
         <View>
-          <Text style={styles.headerTitle}>Approvals</Text>
+          <Text style={styles.headerTitle}>Adjustments</Text>
           {pendingCount > 0 && (
             <Text style={[styles.headerSub, { color: "#f97316" }]}>
               {pendingCount} pending review
