@@ -15,10 +15,9 @@ function ClassicTabLayout() {
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
   const { user } = useAuth();
-  const { getTotalUnread, getTotalUnreadThreadCount, getPendingApprovals } = useAppData();
+  const { getTotalUnread, getTotalUnreadThreadCount } = useAppData();
   const unreadMessages = user ? getTotalUnread(user.id) : 0;
   const unreadThreads = user ? getTotalUnreadThreadCount(user.id, user.role) : 0;
-  const pendingApprovals = user ? getPendingApprovals(user.id, user.role, user.email).length : 0;
 
   return (
     <Tabs
@@ -77,14 +76,6 @@ function ClassicTabLayout() {
         }}
       />
       <Tabs.Screen
-        name="approvals"
-        options={{
-          title: "Approvals",
-          tabBarBadge: pendingApprovals > 0 ? pendingApprovals : undefined,
-          tabBarIcon: ({ color }) => <Feather name="check-square" size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
         name="messages"
         options={{
           title: "Messages",
@@ -99,6 +90,8 @@ function ClassicTabLayout() {
           tabBarIcon: ({ color }) => <Feather name="user" size={22} color={color} />,
         }}
       />
+      {/* Hidden — moved into Projects sub-tab */}
+      <Tabs.Screen name="approvals" options={{ href: null }} />
     </Tabs>
   );
 }
