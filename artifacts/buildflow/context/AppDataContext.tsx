@@ -66,6 +66,7 @@ export interface Project {
   name: string;
   address: string;
   clientId: string;
+  clientEmail?: string;
   builderId: string;
   contractorIds: string[];
   status: ProjectStatus;
@@ -306,7 +307,7 @@ interface AppDataContextValue extends AppData {
   getProjectInvoices: (projectId: string) => Invoice[];
   getProjectFiles: (projectId: string) => ProjectFile[];
   getProjectQuote: (projectId: string) => Quote | undefined;
-  getUserProjects: (userId: string, role: string) => Project[];
+  getUserProjects: (userId: string, role: string, userEmail?: string) => Project[];
   getPendingApprovals: (userId: string, role: string, userEmail?: string) => Approval[];
   addMessage: (msg: Omit<Message, "id" | "timestamp" | "isRead">) => void;
   addDailyUpdate: (update: Omit<DailyUpdate, "id">) => void;
@@ -349,6 +350,7 @@ const DEMO_DATA: AppData = {
       name: "Riverside Modern Home",
       address: "2847 Riverside Drive, Austin, TX 78703",
       clientId: "client-1",
+      clientEmail: "thompson@email.com",
       builderId: "builder-1",
       contractorIds: ["contractor-1"],
       status: "active",
@@ -992,10 +994,17 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const getUserProjects = useCallback(
-    (userId: string, role: string) => {
+    (userId: string, role: string, userEmail?: string) => {
       if (role === "builder") return data.projects.filter((p) => p.builderId === userId);
       if (role === "contractor") return data.projects.filter((p) => p.contractorIds.includes(userId));
-      if (role === "client") return data.projects.filter((p) => p.clientId === userId);
+      if (role === "client") {
+        const email = userEmail?.toLowerCase();
+        return data.projects.filter(
+          (p) =>
+            p.clientId === userId ||
+            (email && p.clientEmail && p.clientEmail.toLowerCase() === email)
+        );
+      }
       return [];
     },
     [data.projects]
@@ -1003,7 +1012,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const getPendingApprovals = useCallback(
     (userId: string, role: string, userEmail?: string) => {
-      const userProjects = getUserProjects(userId, role);
+      const userProjects = getUserProjects(userId, role, userEmail);
       const projectIds = new Set(userProjects.map((p) => p.id));
       const projectApprovals = data.approvals.filter(
         (a) => a.status === "pending" && projectIds.has(a.projectId)

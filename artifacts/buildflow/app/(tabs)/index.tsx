@@ -16,6 +16,7 @@ import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAppData } from "@/context/AppDataContext";
 import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
 import { useNotifications } from "@/hooks/useNotifications";
+import { ProjectDrawer } from "@/components/ProjectDrawer";
 
 // ─── Shared greeting logic ────────────────────────────────────────────────────
 
@@ -49,11 +50,13 @@ function GreetingHeader({
   role,
   roleColor,
   paddingTop,
+  onMenuPress,
 }: {
   firstName: string;
   role: string;
   roleColor: string;
   paddingTop: number;
+  onMenuPress?: () => void;
 }) {
   const colors = useColors();
   const initials = firstName.slice(0, 2).toUpperCase();
@@ -61,6 +64,10 @@ function GreetingHeader({
   return (
     <View style={[hStyles.header, { backgroundColor: colors.navBackground, paddingTop }]}>
       <View style={hStyles.row}>
+        {/* Hamburger */}
+        <Pressable onPress={onMenuPress} hitSlop={10} style={hStyles.menuBtn}>
+          <Ionicons name="menu" size={26} color={colors.foreground} />
+        </Pressable>
         <View style={hStyles.textBlock}>
           <Text style={hStyles.greet}>{getGreeting()},</Text>
           <Text style={hStyles.name}>{firstName}</Text>
@@ -82,10 +89,11 @@ function GreetingHeader({
 }
 
 const hStyles = StyleSheet.create({
-  header: { paddingHorizontal: 24, paddingBottom: 20 },
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 12 },
-  rightRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  textBlock: {},
+  header: { paddingHorizontal: 16, paddingBottom: 20 },
+  row: { flexDirection: "row", alignItems: "flex-end", marginBottom: 12, gap: 8 },
+  menuBtn: { paddingBottom: 6, paddingRight: 4 },
+  rightRow: { flexDirection: "row", alignItems: "center", gap: 4, marginLeft: "auto" },
+  textBlock: { flex: 1 },
   greet: { fontSize: 14, color: "#64748b", fontFamily: "Inter_400Regular" },
   name: { fontSize: 32, fontWeight: "700", fontFamily: "Inter_700Bold", color: "#fff", marginTop: 2 },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
@@ -107,7 +115,7 @@ const secStyles = StyleSheet.create({
 // CLIENT HOME
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function ClientHome() {
+function ClientHome({ onMenuPress, activeProjectId }: { onMenuPress: () => void; activeProjectId: string | null }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -115,8 +123,8 @@ function ClientHome() {
 
   if (!user) return null;
 
-  const projects = getUserProjects(user.id, user.role);
-  const mainProject = projects[0];
+  const projects = getUserProjects(user.id, user.role, user.email);
+  const mainProject = (activeProjectId ? projects.find((p) => p.id === activeProjectId) : null) ?? projects[0];
   const pendingApprovals = getPendingApprovals(user.id, user.role, user.email);
   const firstName = user.fullName.split(/[& ,]/)[0];
   const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
@@ -167,7 +175,7 @@ function ClientHome() {
       contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
       showsVerticalScrollIndicator={false}
     >
-      <GreetingHeader firstName={firstName} role={user.role} roleColor="#f97316" paddingTop={paddingTop} />
+      <GreetingHeader firstName={firstName} role={user.role} roleColor="#f97316" paddingTop={paddingTop} onMenuPress={onMenuPress} />
 
       <View style={s.body}>
         {/* ── Hero project card ── */}
@@ -299,7 +307,7 @@ const clientS = StyleSheet.create({
 // BUILDER HOME
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function BuilderHome() {
+function BuilderHome({ onMenuPress, activeProjectId }: { onMenuPress: () => void; activeProjectId: string | null }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -322,7 +330,10 @@ function BuilderHome() {
   const firstName = user.fullName.split(/[& ,]/)[0];
   const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
   const projects = getUserProjects(user.id, user.role);
-  const activeProject = projects[activeProjectIndex] ?? projects[0];
+  const activeProject =
+    (activeProjectId ? projects.find((p) => p.id === activeProjectId) : null) ??
+    projects[activeProjectIndex] ??
+    projects[0];
 
   const pendingApprovals = getPendingApprovals(user.id, user.role, user.email);
   const projectApprovals = activeProject ? pendingApprovals.filter((a) => a.projectId === activeProject.id) : [];
@@ -407,7 +418,7 @@ function BuilderHome() {
       contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
       showsVerticalScrollIndicator={false}
     >
-      <GreetingHeader firstName={firstName} role={user.role} roleColor="#1e3a5f" paddingTop={paddingTop} />
+      <GreetingHeader firstName={firstName} role={user.role} roleColor="#1e3a5f" paddingTop={paddingTop} onMenuPress={onMenuPress} />
 
       <View style={s.body}>
         {/* ── Project switcher ── */}
@@ -589,7 +600,7 @@ const builderS = StyleSheet.create({
 // CONTRACTOR HOME
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function ContractorHome() {
+function ContractorHome({ onMenuPress, activeProjectId }: { onMenuPress: () => void; activeProjectId: string | null }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -630,7 +641,7 @@ function ContractorHome() {
       contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
       showsVerticalScrollIndicator={false}
     >
-      <GreepingHeader firstName={firstName} role={user.role} roleColor="#0ea5e9" paddingTop={paddingTop} />
+      <GreepingHeader firstName={firstName} role={user.role} roleColor="#0ea5e9" paddingTop={paddingTop} onMenuPress={onMenuPress} />
 
       <View style={s.body}>
         {/* ── Today's Task ── */}
@@ -842,8 +853,17 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const colors = useColors();
   const { showBanner, dismissBanner } = useNotifications();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
 
   if (!user) return null;
+
+  const openDrawer = () => setDrawerOpen(true);
+  const closeDrawer = () => setDrawerOpen(false);
+  const handleSelectProject = (id: string) => {
+    setActiveProjectId(id);
+    closeDrawer();
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -856,7 +876,19 @@ export default function HomeScreen() {
           </Pressable>
         </View>
       )}
-      {user.role === "client" ? <ClientHome /> : user.role === "builder" ? <BuilderHome /> : <ContractorHome />}
+      {user.role === "client" ? (
+        <ClientHome onMenuPress={openDrawer} activeProjectId={activeProjectId} />
+      ) : user.role === "builder" ? (
+        <BuilderHome onMenuPress={openDrawer} activeProjectId={activeProjectId} />
+      ) : (
+        <ContractorHome onMenuPress={openDrawer} activeProjectId={activeProjectId} />
+      )}
+      <ProjectDrawer
+        visible={drawerOpen}
+        onClose={closeDrawer}
+        activeProjectId={activeProjectId}
+        onSelectProject={handleSelectProject}
+      />
     </View>
   );
 }

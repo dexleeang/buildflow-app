@@ -1,0 +1,35 @@
+Update the hamburger menu so it works for all three roles with proper project filtering by email:
+
+All three roles — Builder, Contractor, and Client — get the hamburger icon. Same position in the header for all roles. Same drawer slide-in behavior from the left.
+
+How projects are filtered per role:
+Builder sees all projects they have created or are assigned to manage. No filter needed — they see everything they own.
+Contractor sees only projects where the builder has explicitly added them as a team member. Filtered by their account.
+Client sees ONLY projects where the builder or contractor has entered the client's exact email address when setting up the project. When a client logs in, the app checks their login email against the clientEmail field on every project in the system. Only projects where there is a match are shown in their drawer. If a client has one project assigned, they see one. If they have two, they see two. If none match, the drawer shows an empty state: "No projects assigned yet. Your builder will add you when your project is set up."
+
+Inside the client drawer — same layout as builder/contractor but simplified:
+Top: client avatar, name, Client badge.
+Section labeled "YOUR PROJECTS" — scrollable list of assigned projects each showing:
+
+Project name in bold
+Address in small muted text
+Current phase pill in orange
+Progress bar with percentage
+Active or Completed status dot
+Currently selected project has an orange left border
+
+No "New Project +" or "New Proposal +" buttons at the bottom — clients cannot create projects. Replace those with a single muted line: "Contact your builder to add a new project."
+
+Selecting a project as a client:
+Tapping a project closes the drawer and updates the entire client home screen to show that project's data — progress, latest update, pending approvals, outstanding invoices. All other tabs update to match. Active project name shows in small orange text under the greeting in the header.
+
+Email matching logic:
+When any user opens the drawer, filter projects using this logic:
+
+Builder: show all projects where createdBy === currentUser.id
+Contractor: show all projects where teamMembers array includes currentUser.id
+Client: show all projects where clientEmail === currentUser.email — this must be a case-insensitive match so capitalization differences never cause a project to be missed
+
+This same email matching logic should already exist from the proposal/quote flow. Reuse it here — do not create a duplicate system.
+
+Do not change anything else. Drawer animation, styling, and all other app behavior stays exactly as is.
