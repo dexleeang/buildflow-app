@@ -64,19 +64,21 @@ function GreetingHeader({
   return (
     <View style={[hStyles.header, { backgroundColor: colors.navBackground, paddingTop }]}>
       <View style={hStyles.row}>
-        {/* Hamburger */}
-        <Pressable onPress={onMenuPress} hitSlop={10} style={hStyles.menuBtn}>
-          <Ionicons name="menu" size={26} color={colors.foreground} />
-        </Pressable>
         <View style={hStyles.textBlock}>
           <Text style={hStyles.greet}>{getGreeting()},</Text>
           <Text style={hStyles.name}>{firstName}</Text>
         </View>
-        <View style={hStyles.rightRow}>
-          <VoiceMicButton />
-          <View style={[hStyles.avatar, { backgroundColor: roleColor }]}>
-            <Text style={hStyles.avatarText}>{initials}</Text>
+        {/* Right column: avatar on top, hamburger below */}
+        <View style={hStyles.rightCol}>
+          <View style={hStyles.rightRow}>
+            <VoiceMicButton />
+            <View style={[hStyles.avatar, { backgroundColor: roleColor }]}>
+              <Text style={hStyles.avatarText}>{initials}</Text>
+            </View>
           </View>
+          <Pressable onPress={onMenuPress} hitSlop={8} style={hStyles.menuBtn}>
+            <Ionicons name="menu" size={22} color={colors.mutedForeground} />
+          </Pressable>
         </View>
       </View>
       <View style={[hStyles.roleBadge, { backgroundColor: `${roleColor}22`, borderColor: `${roleColor}55` }]}>
@@ -89,12 +91,13 @@ function GreetingHeader({
 }
 
 const hStyles = StyleSheet.create({
-  header: { paddingHorizontal: 16, paddingBottom: 20 },
-  row: { flexDirection: "row", alignItems: "flex-end", marginBottom: 12, gap: 8 },
-  menuBtn: { paddingBottom: 6, paddingRight: 4 },
-  rightRow: { flexDirection: "row", alignItems: "center", gap: 4, marginLeft: "auto" },
+  header: { paddingHorizontal: 20, paddingBottom: 20 },
+  row: { flexDirection: "row", alignItems: "flex-start", marginBottom: 12, gap: 8 },
   textBlock: { flex: 1 },
-  greet: { fontSize: 14, color: "#64748b", fontFamily: "Inter_400Regular" },
+  rightCol: { alignItems: "flex-end", gap: 6 },
+  rightRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  menuBtn: { alignSelf: "flex-end" },
+  greet: { fontSize: 14, color: "#64748b", fontFamily: "Inter_400Regular", paddingTop: 4 },
   name: { fontSize: 32, fontWeight: "700", fontFamily: "Inter_700Bold", color: "#fff", marginTop: 2 },
   avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
   avatarText: { color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold" },

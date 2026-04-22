@@ -68,7 +68,9 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
 
   if (!user) return null;
 
-  const projects: Project[] = getUserProjects(user.id, user.role, user.email);
+  const projects: Project[] = getUserProjects(user.id, user.role, user.email)
+    .slice()
+    .sort((a, b) => a.address.localeCompare(b.address));
 
   const roleColor =
     user.role === "builder" ? "#f97316" :
