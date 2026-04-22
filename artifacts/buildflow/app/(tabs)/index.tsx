@@ -424,6 +424,25 @@ function BuilderHome({ onMenuPress, activeProjectId }: { onMenuPress: () => void
       <GreetingHeader firstName={firstName} role={user.role} roleColor="#1e3a5f" paddingTop={paddingTop} onMenuPress={onMenuPress} />
 
       <View style={s.body}>
+        {/* ── Project switcher ── */}
+        {projects.length > 1 && (
+          <View style={s.section}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {projects.map((p, idx) => (
+                <Pressable
+                  key={p.id}
+                  style={[builderS.pill, { backgroundColor: idx === activeProjectIndex ? "#1e3a5f" : colors.muted, borderColor: idx === activeProjectIndex ? "#3b6b9f" : colors.border }]}
+                  onPress={() => setActiveProjectIndex(idx)}
+                >
+                  <Text style={[builderS.pillText, { color: idx === activeProjectIndex ? "#fff" : colors.mutedForeground }]} numberOfLines={1}>
+                    {p.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
         {/* ── Stat tiles ── */}
         <View style={[s.section, builderS.statsRow]}>
           <View style={[builderS.statTile, { backgroundColor: colors.card, borderColor: colors.border }]}>

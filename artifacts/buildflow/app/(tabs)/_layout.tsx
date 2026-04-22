@@ -15,8 +15,13 @@ function ClassicTabLayout() {
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
   const { user } = useAuth();
-  const { getTotalUnread, getTotalUnreadThreadCount } = useAppData();
+  const { getTotalUnread, getPendingApprovals, getTotalUnreadThreadCount, proposals } = useAppData();
   const unreadMessages = user ? getTotalUnread(user.id) : 0;
+  const pendingApprovals = user ? getPendingApprovals(user.id, user.role, user.email).length : 0;
+  const pendingProposals = user?.role === "client"
+    ? (proposals ?? []).filter((p) => p.status === "sent").length
+    : 0;
+  const projectsBadge = pendingApprovals + pendingProposals;
   const unreadThreads = user ? getTotalUnreadThreadCount(user.id, user.role) : 0;
 
   return (
@@ -58,7 +63,11 @@ function ClassicTabLayout() {
       />
       <Tabs.Screen
         name="projects"
-        options={{ href: null }}
+        options={{
+          title: "Projects",
+          tabBarBadge: projectsBadge > 0 ? projectsBadge : undefined,
+          tabBarIcon: ({ color }) => <Feather name="briefcase" size={22} color={color} />,
+        }}
       />
       <Tabs.Screen
         name="schedule"

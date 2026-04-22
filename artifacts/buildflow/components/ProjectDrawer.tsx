@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   Animated,
   Modal,
@@ -28,15 +28,9 @@ interface Props {
 export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProject }: Props) {
   const translateX = useRef(new Animated.Value(-DRAWER_WIDTH)).current;
   const backdropOpacity = useRef(new Animated.Value(0)).current;
-  // Keep modal mounted during the close animation so it can slide out
-  const [modalVisible, setModalVisible] = useState(false);
 
   useEffect(() => {
     if (visible) {
-      // Mount first, then slide in
-      setModalVisible(true);
-      translateX.setValue(-DRAWER_WIDTH);
-      backdropOpacity.setValue(0);
       Animated.parallel([
         Animated.spring(translateX, {
           toValue: 0,
@@ -52,19 +46,18 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
         }),
       ]).start();
     } else {
-      // Slide out first, then unmount
       Animated.parallel([
         Animated.timing(translateX, {
           toValue: -DRAWER_WIDTH,
-          duration: 240,
+          duration: 200,
           useNativeDriver: true,
         }),
         Animated.timing(backdropOpacity, {
           toValue: 0,
-          duration: 220,
+          duration: 200,
           useNativeDriver: true,
         }),
-      ]).start(() => setModalVisible(false));
+      ]).start();
     }
   }, [visible]);
 
@@ -113,7 +106,7 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
 
   return (
     <Modal
-      visible={modalVisible}
+      visible={visible}
       transparent
       animationType="none"
       onRequestClose={onClose}
