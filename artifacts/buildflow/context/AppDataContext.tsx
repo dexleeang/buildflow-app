@@ -112,6 +112,9 @@ export interface Quote {
   legalText?: string;
   signedName?: string;
   signedAt?: string;
+  squareFootage?: number;
+  projectType?: ProjectType;
+  floors?: number;
 }
 
 export interface QuoteItem {
@@ -235,6 +238,16 @@ export interface ProposalLineItem {
   unitPrice: number;
 }
 
+export interface ProposalAuditEntry {
+  id: string;
+  event: string;
+  actor: string;
+  timestamp: string;
+  note?: string;
+}
+
+export type ProjectType = "new_build" | "renovation" | "addition" | "commercial" | "other";
+
 export interface Proposal {
   id: string;
   senderId: string;
@@ -261,6 +274,10 @@ export interface Proposal {
   changesNote?: string;
   signedName?: string;
   signedAt?: string;
+  squareFootage?: number;
+  projectType?: ProjectType;
+  floors?: number;
+  auditLog: ProposalAuditEntry[];
 }
 
 export interface CalendarEvent {
@@ -269,12 +286,49 @@ export interface CalendarEvent {
   title: string;
   type: CalendarEventType;
   description?: string;
-  date: string; // "YYYY-MM-DD"
-  time?: string; // "HH:MM" 24h, optional
+  date: string;
+  time?: string;
   visibility: "everyone" | "private";
   createdBy: string;
   createdByName: string;
   createdByRole: "builder" | "contractor" | "client";
+}
+
+export type DrawingCategory = "architectural" | "structural" | "electrical" | "plumbing" | "hvac" | "civil" | "landscape" | "other";
+
+export const DRAWING_CATEGORY_LABELS: Record<DrawingCategory, string> = {
+  architectural: "Architectural",
+  structural: "Structural",
+  electrical: "Electrical",
+  plumbing: "Plumbing",
+  hvac: "HVAC",
+  civil: "Civil",
+  landscape: "Landscape",
+  other: "Other",
+};
+
+export const DRAWING_CATEGORIES: DrawingCategory[] = ["architectural", "structural", "electrical", "plumbing", "hvac", "civil", "landscape", "other"];
+
+export interface Drawing {
+  id: string;
+  projectId: string;
+  name: string;
+  category: DrawingCategory;
+  version: number;
+  versionNote?: string;
+  fileType: "pdf" | "dwg" | "png" | "jpg";
+  uploadedBy: string;
+  uploadedByName: string;
+  uploadedByRole: string;
+  uploadedAt: string;
+  baseDrawingId: string;
+}
+
+export interface ProjectAuditEntry {
+  id: string;
+  event: string;
+  actor: string;
+  timestamp: string;
 }
 
 interface AppData {
@@ -290,6 +344,8 @@ interface AppData {
   files: ProjectFile[];
   proposals: Proposal[];
   calendarEvents: CalendarEvent[];
+  drawings: Drawing[];
+  projectAuditLog: Record<string, ProjectAuditEntry[]>;
 }
 
 interface SignApprovalData {
@@ -330,6 +386,13 @@ interface AppDataContextValue extends AppData {
   addProposal: (p: Omit<Proposal, "id" | "createdAt">) => Proposal;
   updateProposalStatus: (id: string, status: ProposalStatus, extra?: { changesNote?: string; signedName?: string; signedAt?: string }) => void;
   getUserProposals: (userId: string, role: string) => Proposal[];
+  addProposalAuditEntry: (proposalId: string, entry: Omit<ProposalAuditEntry, "id">) => void;
+  markProposalViewed: (proposalId: string, viewerName: string) => void;
+  addDrawing: (drawing: Omit<Drawing, "id">) => Drawing;
+  getProjectDrawings: (projectId: string) => Drawing[];
+  addProjectAuditEntry: (projectId: string, entry: Omit<ProjectAuditEntry, "id">) => void;
+  getProjectAuditLog: (projectId: string) => ProjectAuditEntry[];
+  updateProjectStatus: (projectId: string, status: ProjectStatus) => void;
   addCalendarEvent: (event: Omit<CalendarEvent, "id">) => void;
   deleteCalendarEvent: (id: string) => void;
   getVisibleCalendarEvents: (userId: string, projectIds: string[]) => CalendarEvent[];
@@ -1034,6 +1097,13 @@ const DEMO_DATA: AppData = {
       status: "sent",
       createdAt: "2026-04-17T09:00:00Z",
       sentAt: "2026-04-17T09:05:00Z",
+      squareFootage: 480,
+      projectType: "renovation" as const,
+      floors: 1,
+      auditLog: [
+        { id: "pal-1", event: "Proposal created by Marcus Rivera", actor: "Marcus Rivera", timestamp: "2026-04-17T09:00:00Z" },
+        { id: "pal-2", event: "Sent to thompson@email.com", actor: "Marcus Rivera", timestamp: "2026-04-17T09:05:00Z" },
+      ],
     },
   ],
   calendarEvents: [
@@ -1111,9 +1181,24 @@ const DEMO_DATA: AppData = {
     { id: "qp-34", category: "general",           description: "Permit and inspection fees",                             defaultUnitPrice: 1200,  unit: "ea" },
     { id: "qp-35", category: "general",           description: "Project management and coordination",                    defaultUnitPrice: 4500,  unit: "ea" },
   ],
+  drawings: [
+    { id: "drw-1", projectId: "proj-1", name: "Floor Plan – Main Level", category: "architectural" as const, version: 1, fileType: "pdf" as const, uploadedBy: "builder-1", uploadedByName: "Marcus Rivera", uploadedByRole: "builder", uploadedAt: "2026-01-20T10:00:00Z", baseDrawingId: "base-drw-1" },
+    { id: "drw-2", projectId: "proj-1", name: "Floor Plan – Main Level", category: "architectural" as const, version: 2, versionNote: "Updated kitchen layout per client request", fileType: "pdf" as const, uploadedBy: "builder-1", uploadedByName: "Marcus Rivera", uploadedByRole: "builder", uploadedAt: "2026-02-15T14:30:00Z", baseDrawingId: "base-drw-1" },
+    { id: "drw-3", projectId: "proj-1", name: "Structural – Foundation Detail", category: "structural" as const, version: 1, fileType: "pdf" as const, uploadedBy: "contractor-1", uploadedByName: "Sarah Chen", uploadedByRole: "contractor", uploadedAt: "2026-01-22T09:00:00Z", baseDrawingId: "base-drw-3" },
+    { id: "drw-4", projectId: "proj-1", name: "Electrical – Second Floor Layout", category: "electrical" as const, version: 1, fileType: "dwg" as const, uploadedBy: "builder-1", uploadedByName: "Marcus Rivera", uploadedByRole: "builder", uploadedAt: "2026-03-05T11:00:00Z", baseDrawingId: "base-drw-4" },
+    { id: "drw-5", projectId: "proj-1", name: "Electrical – Second Floor Layout", category: "electrical" as const, version: 2, versionNote: "Updated kitchen electrical layout", fileType: "dwg" as const, uploadedBy: "builder-1", uploadedByName: "Marcus Rivera", uploadedByRole: "builder", uploadedAt: "2026-04-01T08:45:00Z", baseDrawingId: "base-drw-4" },
+    { id: "drw-6", projectId: "proj-1", name: "Plumbing – Rough-In Plan", category: "plumbing" as const, version: 1, fileType: "pdf" as const, uploadedBy: "contractor-1", uploadedByName: "Sarah Chen", uploadedByRole: "contractor", uploadedAt: "2026-02-10T13:00:00Z", baseDrawingId: "base-drw-6" },
+    { id: "drw-7", projectId: "proj-1", name: "HVAC – Duct Layout", category: "hvac" as const, version: 1, fileType: "pdf" as const, uploadedBy: "contractor-1", uploadedByName: "Sarah Chen", uploadedByRole: "contractor", uploadedAt: "2026-02-20T10:00:00Z", baseDrawingId: "base-drw-7" },
+  ],
+  projectAuditLog: {
+    "proj-1": [
+      { id: "pa-1", event: "Project created", actor: "Marcus Rivera", timestamp: "2026-01-15T08:00:00Z" },
+      { id: "pa-2", event: "Contractor Sarah Chen added to project", actor: "Marcus Rivera", timestamp: "2026-01-15T08:05:00Z" },
+    ],
+  },
 };
 
-const DATA_VERSION = "v8";
+const DATA_VERSION = "v9";
 const THREAD_READ_KEY = "@buildflow_thread_read";
 const APPROVAL_VIEWED_KEY = "@buildflow_approval_viewed";
 const ARCHIVED_KEY = "@buildflow_archived";
@@ -1509,10 +1594,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const addProposal = useCallback(
     (p: Omit<Proposal, "id" | "createdAt">): Proposal => {
+      const now = new Date().toISOString();
       const newProposal: Proposal = {
         ...p,
         id: `proposal-${Date.now()}`,
-        createdAt: new Date().toISOString(),
+        createdAt: now,
+        auditLog: [
+          ...(p.auditLog ?? []),
+          { id: `pal-${Date.now()}-0`, event: `Proposal created by ${p.senderName}`, actor: p.senderName, timestamp: now },
+        ],
       };
       persist({ ...data, proposals: [newProposal, ...data.proposals] });
       return newProposal;
@@ -1523,7 +1613,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const updateProposalStatus = useCallback(
     (id: string, status: ProposalStatus, extra?: { changesNote?: string; signedName?: string; signedAt?: string }) => {
       const now = new Date().toISOString();
-      const updated = data.proposals.map((p) =>
+      const proposal = data.proposals.find((p) => p.id === id);
+      let auditEntry: ProposalAuditEntry | null = null;
+      if (status === "accepted" && extra?.signedName) {
+        auditEntry = { id: `pal-${Date.now()}`, event: `Accepted and signed by ${extra.signedName}`, actor: extra.signedName, timestamp: now, note: `Full name entered: ${extra.signedName}` };
+      } else if (status === "declined") {
+        auditEntry = { id: `pal-${Date.now()}`, event: `Declined by ${proposal?.recipientClientName ?? "Client"}`, actor: proposal?.recipientClientName ?? "Client", timestamp: now };
+      } else if (status === "changes_requested" && extra?.changesNote) {
+        auditEntry = { id: `pal-${Date.now()}`, event: `Revision requested by ${proposal?.recipientClientName ?? "Client"}`, actor: proposal?.recipientClientName ?? "Client", timestamp: now, note: extra.changesNote };
+      }
+      const updatedProposals = data.proposals.map((p) =>
         p.id === id
           ? {
               ...p,
@@ -1534,10 +1633,91 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
               ...(extra?.changesNote ? { changesNote: extra.changesNote } : {}),
               ...(extra?.signedName ? { signedName: extra.signedName } : {}),
               ...(extra?.signedAt ? { signedAt: extra.signedAt } : {}),
+              auditLog: auditEntry ? [...(p.auditLog ?? []), auditEntry] : (p.auditLog ?? []),
             }
           : p
       );
+      let updatedProjects = data.projects;
+      if (status === "accepted" && proposal) {
+        updatedProjects = data.projects.map((proj) =>
+          proj.builderId === proposal.senderId && proj.status === "planning"
+            ? { ...proj, status: "active" as const }
+            : proj
+        );
+      }
+      persist({ ...data, proposals: updatedProposals, projects: updatedProjects });
+    },
+    [data, persist]
+  );
+
+  const addProposalAuditEntry = useCallback(
+    (proposalId: string, entry: Omit<ProposalAuditEntry, "id">) => {
+      const newEntry: ProposalAuditEntry = { ...entry, id: `pal-${Date.now()}` };
+      const updated = data.proposals.map((p) =>
+        p.id === proposalId
+          ? { ...p, auditLog: [...(p.auditLog ?? []), newEntry] }
+          : p
+      );
       persist({ ...data, proposals: updated });
+    },
+    [data, persist]
+  );
+
+  const markProposalViewed = useCallback(
+    (proposalId: string, viewerName: string) => {
+      const proposal = data.proposals.find((p) => p.id === proposalId);
+      if (!proposal) return;
+      const alreadyViewed = (proposal.auditLog ?? []).some((e) => e.event.startsWith("Viewed by"));
+      if (alreadyViewed) return;
+      const entry: ProposalAuditEntry = {
+        id: `pal-${Date.now()}`,
+        event: `Viewed by ${viewerName}`,
+        actor: viewerName,
+        timestamp: new Date().toISOString(),
+      };
+      const updated = data.proposals.map((p) =>
+        p.id === proposalId ? { ...p, auditLog: [...(p.auditLog ?? []), entry] } : p
+      );
+      persist({ ...data, proposals: updated });
+    },
+    [data, persist]
+  );
+
+  const addDrawing = useCallback(
+    (drawing: Omit<Drawing, "id">): Drawing => {
+      const newDrawing: Drawing = { ...drawing, id: `drw-${Date.now()}` };
+      persist({ ...data, drawings: [...(data.drawings ?? []), newDrawing] });
+      return newDrawing;
+    },
+    [data, persist]
+  );
+
+  const getProjectDrawings = useCallback(
+    (projectId: string): Drawing[] => (data.drawings ?? []).filter((d) => d.projectId === projectId),
+    [data.drawings]
+  );
+
+  const addProjectAuditEntry = useCallback(
+    (projectId: string, entry: Omit<ProjectAuditEntry, "id">) => {
+      const newEntry: ProjectAuditEntry = { ...entry, id: `pa-${Date.now()}` };
+      const existing = (data.projectAuditLog ?? {})[projectId] ?? [];
+      persist({
+        ...data,
+        projectAuditLog: { ...(data.projectAuditLog ?? {}), [projectId]: [...existing, newEntry] },
+      });
+    },
+    [data, persist]
+  );
+
+  const getProjectAuditLog = useCallback(
+    (projectId: string): ProjectAuditEntry[] => ((data.projectAuditLog ?? {})[projectId] ?? []),
+    [data.projectAuditLog]
+  );
+
+  const updateProjectStatus = useCallback(
+    (projectId: string, status: ProjectStatus) => {
+      const updated = data.projects.map((p) => p.id === projectId ? { ...p, status } : p);
+      persist({ ...data, projects: updated });
     },
     [data, persist]
   );
@@ -1653,6 +1833,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         addProposal,
         updateProposalStatus,
         getUserProposals,
+        addProposalAuditEntry,
+        markProposalViewed,
+        addDrawing,
+        getProjectDrawings,
+        addProjectAuditEntry,
+        getProjectAuditLog,
+        updateProjectStatus,
         addCalendarEvent,
         deleteCalendarEvent,
         getVisibleCalendarEvents,

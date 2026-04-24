@@ -49,6 +49,9 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
   const [clientEmail, setClientEmail] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [address, setAddress] = useState(projectAddress ?? "");
+  const [squareFt, setSquareFt] = useState("");
+  const [projectType, setProjectType] = useState<"new_build" | "renovation" | "addition" | "commercial" | "other" | "">("");
+  const [floors, setFloors] = useState<1 | 2 | 3 | 4>(1);
 
   const [sent, setSent] = useState(false);
   const [sentToEmail, setSentToEmail] = useState("");
@@ -80,6 +83,9 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
     setClientEmail("");
     setClientPhone("");
     setAddress(projectAddress ?? "");
+    setSquareFt("");
+    setProjectType("");
+    setFloors(1);
     setItems([]);
     setCustomDesc("");
     setCustomPrice("");
@@ -198,6 +204,10 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
       Alert.alert("Quote number required");
       return;
     }
+    if (!squareFt.trim() || isNaN(Number(squareFt)) || Number(squareFt) <= 0) {
+      Alert.alert("Square footage required", "Enter the total square footage before sending.");
+      return;
+    }
     if (items.length === 0) {
       Alert.alert("No items", "Add at least one line item before sending.");
       return;
@@ -217,6 +227,9 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
           items,
           taxRate: 0.13,
           legalText,
+          squareFootage: Number(squareFt),
+          projectType: projectType || undefined,
+          floors,
         },
         user?.fullName ?? "Builder",
         user?.role ?? "builder"
@@ -245,6 +258,9 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
       items,
       taxRate: 0.13,
       legalText,
+      squareFootage: squareFt ? Number(squareFt) : undefined,
+      projectType: projectType || undefined,
+      floors,
     });
     handleClose();
   };
@@ -300,7 +316,7 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
                 ))}
               </View>
 
-              {step === 0 && <StepClientInfo {...{ quoteNumber, setQuoteNumber, companyName, setCompanyName, clientName, setClientName, clientEmail, setClientEmail, clientPhone, setClientPhone, address, setAddress, onNext: () => setStep(1) }} />}
+              {step === 0 && <StepClientInfo {...{ quoteNumber, setQuoteNumber, companyName, setCompanyName, clientName, setClientName, clientEmail, setClientEmail, clientPhone, setClientPhone, address, setAddress, squareFt, setSquareFt, projectType, setProjectType, floors, setFloors, onNext: () => setStep(1) }} />}
               {step === 1 && (
                 <StepLineItems
                   categories={CATEGORIES}
@@ -356,6 +372,21 @@ export default function QuoteBuilderModal({ visible, onClose, projectId, project
   );
 }
 
+const PROJECT_TYPE_OPTIONS: { key: string; label: string }[] = [
+  { key: "new_build", label: "New Build" },
+  { key: "renovation", label: "Renovation" },
+  { key: "addition", label: "Addition" },
+  { key: "commercial", label: "Commercial" },
+  { key: "other", label: "Other" },
+];
+
+const FLOOR_OPTIONS: { value: 1 | 2 | 3 | 4; label: string }[] = [
+  { value: 1, label: "1" },
+  { value: 2, label: "2" },
+  { value: 3, label: "3" },
+  { value: 4, label: "4+" },
+];
+
 function StepClientInfo({
   quoteNumber, setQuoteNumber,
   companyName, setCompanyName,
@@ -363,6 +394,9 @@ function StepClientInfo({
   clientEmail, setClientEmail,
   clientPhone, setClientPhone,
   address, setAddress,
+  squareFt, setSquareFt,
+  projectType, setProjectType,
+  floors, setFloors,
   onNext,
 }: {
   quoteNumber: string; setQuoteNumber: (v: string) => void;
@@ -371,6 +405,9 @@ function StepClientInfo({
   clientEmail: string; setClientEmail: (v: string) => void;
   clientPhone: string; setClientPhone: (v: string) => void;
   address: string; setAddress: (v: string) => void;
+  squareFt: string; setSquareFt: (v: string) => void;
+  projectType: string; setProjectType: (v: any) => void;
+  floors: 1 | 2 | 3 | 4; setFloors: (v: 1 | 2 | 3 | 4) => void;
   onNext: () => void;
 }) {
   return (
@@ -449,6 +486,51 @@ function StepClientInfo({
           value={address}
           onChangeText={setAddress}
         />
+      </View>
+
+      {/* Project Specs */}
+      <Text style={[s.sectionTitle, { marginTop: 24 }]}>Project Specifications</Text>
+
+      <View style={s.fieldGroup}>
+        <Text style={s.fieldLabel}>TOTAL SQUARE FOOTAGE (sq ft) *</Text>
+        <TextInput
+          style={s.input}
+          placeholder="e.g. 2400"
+          placeholderTextColor="#64748b"
+          value={squareFt}
+          onChangeText={setSquareFt}
+          keyboardType="numeric"
+        />
+      </View>
+
+      <View style={s.fieldGroup}>
+        <Text style={s.fieldLabel}>PROJECT TYPE</Text>
+        <View style={s.pillRow}>
+          {PROJECT_TYPE_OPTIONS.map((opt) => (
+            <TouchableOpacity
+              key={opt.key}
+              style={[s.pill, projectType === opt.key && s.pillActive]}
+              onPress={() => setProjectType(opt.key)}
+            >
+              <Text style={[s.pillText, projectType === opt.key && s.pillTextActive]}>{opt.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      <View style={s.fieldGroup}>
+        <Text style={s.fieldLabel}>FLOORS</Text>
+        <View style={s.pillRow}>
+          {FLOOR_OPTIONS.map((opt) => (
+            <TouchableOpacity
+              key={opt.value}
+              style={[s.pill, floors === opt.value && s.pillActive]}
+              onPress={() => setFloors(opt.value)}
+            >
+              <Text style={[s.pillText, floors === opt.value && s.pillTextActive]}>{opt.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
       <TouchableOpacity
@@ -856,4 +938,11 @@ const s = StyleSheet.create({
   totalsLabel: { fontSize: 14, color: "#94a3b8" },
   totalsAmt: { fontSize: 14, color: "#f8fafc" },
   totalsFinal: { fontSize: 18, fontWeight: "800", color: "#f97316" },
+
+  // Project Specs pills
+  pillRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
+  pill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: "#1e293b", borderWidth: 1, borderColor: "#334155" },
+  pillActive: { backgroundColor: "#f97316", borderColor: "#f97316" },
+  pillText: { fontSize: 13, color: "#94a3b8", fontWeight: "600" },
+  pillTextActive: { color: "#fff" },
 });

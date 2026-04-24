@@ -7,12 +7,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
-import { useAppData, type DailyUpdate, type UpdateCategory, type Message } from "@/context/AppDataContext";
+import { useAppData, type DailyUpdate, type UpdateCategory, type Message, type DrawingCategory, DRAWING_CATEGORIES, DRAWING_CATEGORY_LABELS } from "@/context/AppDataContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
 import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
@@ -30,7 +32,7 @@ const UPDATE_CATEGORIES: { key: UpdateCategory; label: string; icon: string; col
   { key: "general", label: "General", icon: "camera-outline", color: "#475569" },
 ];
 
-const TABS = [
+const BASE_TABS = [
   { key: "overview", label: "Overview" },
   { key: "schedule", label: "Schedule" },
   { key: "updates", label: "Updates" },
@@ -231,10 +233,15 @@ export default function ProjectDetailScreen() {
     updateChangeOrder,
     getThreadUnreadCount,
     markThreadRead,
+    getProjectDrawings,
+    addDrawing,
+    getProjectAuditLog,
   } = useAppData();
 
   const [activeTab, setActiveTab] = useState("overview");
   const [showCreateUpdate, setShowCreateUpdate] = useState(false);
+  const [activeDrawingCategory, setActiveDrawingCategory] = useState<DrawingCategory | "all">("all");
+  const [drawingSearchQuery, setDrawingSearchQuery] = useState("");
 
   const project = getProjectById(id ?? "");
 
@@ -246,6 +253,11 @@ export default function ProjectDetailScreen() {
     );
   }
 
+  const TABS = [
+    ...BASE_TABS,
+    ...(project.status === "active" ? [{ key: "drawings", label: "Drawings" }] : []),
+  ];
+
   const schedule = getProjectSchedule(project.id);
   const updates = getProjectUpdates(project.id).sort((a, b) =>
     b.date.localeCompare(a.date)
@@ -255,6 +267,8 @@ export default function ProjectDetailScreen() {
   const invoices = getProjectInvoices(project.id);
   const quote = getProjectQuote(project.id);
   const messages = getProjectMessages(project.id);
+  const drawings = getProjectDrawings(project.id);
+  const projectAuditLog = getProjectAuditLog(project.id);
 
   const canPostUpdates = !isArchived && (user.role === "builder" || user.role === "contractor");
   const canManage = !isArchived && user.role === "builder";
@@ -410,6 +424,48 @@ export default function ProjectDetailScreen() {
           <Text style={styles.quickBtnText}>Schedule</Text>
         </Pressable>
       </View>
+
+      {/* Project Record (Audit Log) */}
+      {projectAuditLog.length > 0 && (
+        <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+            Project Record
+          </Text>
+          {projectAuditLog.slice(0, 8).map((entry, idx) => {
+            const entryColor =
+              entry.event === "status_change" ? "#f97316" :
+              entry.event === "proposal_accepted" ? "#22c55e" :
+              entry.event === "proposal_declined" ? "#ef4444" :
+              entry.event === "drawing_added" ? "#0ea5e9" :
+              colors.mutedForeground;
+            return (
+              <View
+                key={entry.id}
+                style={{
+                  flexDirection: "row",
+                  gap: 12,
+                  paddingVertical: 10,
+                  borderBottomWidth: idx < Math.min(projectAuditLog.length, 8) - 1 ? 1 : 0,
+                  borderBottomColor: colors.border,
+                }}
+              >
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: entryColor, marginTop: 5 }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: colors.foreground }}>{entry.event}</Text>
+                  <Text style={{ fontSize: 11, color: colors.mutedForeground, marginTop: 2 }}>
+                    {entry.actor} · {new Date(entry.timestamp).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+          {projectAuditLog.length > 8 && (
+            <Text style={{ fontSize: 12, color: colors.mutedForeground, textAlign: "center", marginTop: 8 }}>
+              +{projectAuditLog.length - 8} more events
+            </Text>
+          )}
+        </View>
+      )}
     </ScrollView>
   );
 
@@ -910,6 +966,129 @@ export default function ProjectDetailScreen() {
     </ScrollView>
   );
 
+  const renderDrawings = () => {
+    const filteredDrawings = drawings.filter((d) => {
+      const matchesCat = activeDrawingCategory === "all" || d.category === activeDrawingCategory;
+      const matchesSearch = !drawingSearchQuery.trim() ||
+        d.name.toLowerCase().includes(drawingSearchQuery.toLowerCase()) ||
+        (d.versionNote ?? "").toLowerCase().includes(drawingSearchQuery.toLowerCase());
+      return matchesCat && matchesSearch;
+    });
+
+    const grouped: Record<string, typeof drawings> = {};
+    filteredDrawings.forEach((d) => {
+      if (!grouped[d.category]) grouped[d.category] = [];
+      grouped[d.category].push(d);
+    });
+
+    const categoriesInView = activeDrawingCategory === "all"
+      ? (Object.keys(grouped) as DrawingCategory[])
+      : ([activeDrawingCategory] as DrawingCategory[]);
+
+    return (
+      <ScrollView contentContainerStyle={styles.tabContent} showsVerticalScrollIndicator={false}>
+        {/* Search */}
+        <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colors.card, borderRadius: 10, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, marginBottom: 12 }}>
+          <Ionicons name="search-outline" size={16} color={colors.mutedForeground} />
+          <TextInput
+            style={{ flex: 1, paddingVertical: 10, paddingLeft: 8, fontSize: 14, color: colors.foreground }}
+            placeholder="Search drawings..."
+            placeholderTextColor={colors.mutedForeground}
+            value={drawingSearchQuery}
+            onChangeText={setDrawingSearchQuery}
+          />
+          {drawingSearchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setDrawingSearchQuery("")}>
+              <Ionicons name="close-circle" size={16} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Category filter pills */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
+          <TouchableOpacity
+            onPress={() => setActiveDrawingCategory("all")}
+            style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: activeDrawingCategory === "all" ? colors.primary : colors.card, borderWidth: 1, borderColor: activeDrawingCategory === "all" ? colors.primary : colors.border }}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "600", color: activeDrawingCategory === "all" ? "#fff" : colors.mutedForeground }}>All</Text>
+          </TouchableOpacity>
+          {DRAWING_CATEGORIES.map((cat) => (
+            <TouchableOpacity
+              key={cat}
+              onPress={() => setActiveDrawingCategory(cat)}
+              style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: activeDrawingCategory === cat ? colors.primary : colors.card, borderWidth: 1, borderColor: activeDrawingCategory === cat ? colors.primary : colors.border }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: "600", color: activeDrawingCategory === cat ? "#fff" : colors.mutedForeground }}>{DRAWING_CATEGORY_LABELS[cat]}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {/* Upload button (builder/contractor only) */}
+        {canPostUpdates && (
+          <TouchableOpacity
+            style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, marginBottom: 20, justifyContent: "center" }}
+            onPress={() => {
+              const cat: DrawingCategory = activeDrawingCategory === "all" ? "architectural" : activeDrawingCategory;
+              addDrawing({
+                projectId: project.id,
+                name: `Drawing ${drawings.length + 1}`,
+                category: cat,
+                fileType: "pdf",
+                version: 1,
+                uploadedBy: user.id,
+                uploadedByName: user.fullName,
+                uploadedByRole: user.role,
+                uploadedAt: new Date().toISOString(),
+                baseDrawingId: `drw-base-${Date.now()}`,
+              });
+            }}
+          >
+            <Ionicons name="cloud-upload-outline" size={18} color="#fff" />
+            <Text style={{ fontSize: 14, fontWeight: "700", color: "#fff" }}>Upload Drawing</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* Grouped drawing cards */}
+        {categoriesInView.length === 0 ? (
+          <View style={styles.empty}>
+            <Ionicons name="folder-open-outline" size={40} color={colors.mutedForeground} />
+            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No drawings found</Text>
+            <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
+              {canPostUpdates ? "Upload your first drawing above." : "No drawings have been uploaded yet."}
+            </Text>
+          </View>
+        ) : (
+          categoriesInView.map((cat) => (
+            <View key={cat} style={{ marginBottom: 20 }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: colors.mutedForeground, letterSpacing: 0.8, textTransform: "uppercase", marginBottom: 10 }}>
+                {DRAWING_CATEGORY_LABELS[cat]}
+              </Text>
+              {(grouped[cat] ?? []).map((drawing) => (
+                <TouchableOpacity
+                  key={drawing.id}
+                  style={{ backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 14, marginBottom: 10, flexDirection: "row", alignItems: "center", gap: 12 }}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" }}>
+                    <Ionicons name={drawing.fileType === "pdf" ? "document-text-outline" : "image-outline"} size={24} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }} numberOfLines={1}>{drawing.name}</Text>
+                    {drawing.versionNote ? <Text style={{ fontSize: 12, color: colors.mutedForeground, marginTop: 2 }} numberOfLines={1}>{drawing.versionNote}</Text> : null}
+                    <Text style={{ fontSize: 11, color: colors.mutedForeground, marginTop: 4 }}>
+                      {drawing.uploadedByName} · {new Date(drawing.uploadedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          ))
+        )}
+      </ScrollView>
+    );
+  };
+
   const renderTab = () => {
     switch (activeTab) {
       case "overview": return renderOverview();
@@ -919,6 +1098,7 @@ export default function ProjectDetailScreen() {
       case "files": return renderFiles();
       case "invoices": return renderInvoices();
       case "quote": return renderQuote();
+      case "drawings": return renderDrawings();
       default: return renderOverview();
     }
   };

@@ -1,0 +1,95 @@
+Overhaul the Quotes/Proposals section with square footage, legally binding audit trails, e-signatures, and a construction drawings library. Build everything completely:
+
+PART 1 — Quote Builder additions:
+Add a "Project Specs" section at the top of the Create Proposal form, directly below the Client Details fields and above the line items. It contains:
+
+Square Footage field — numeric input, labeled "Total Square Footage (sq ft)", required before the proposal can be sent
+Project Type — single select pills: New Build, Renovation, Addition, Commercial, Other
+Floors — number picker: 1, 2, 3, 4+
+These three fields appear on the final formatted proposal the client sees, displayed prominently below the project address
+
+
+PART 2 — Audit trail and timestamped record system:
+Every proposal has a permanent, append-only activity log attached to it. This log cannot be edited, deleted, or modified by anyone — Builder, Contractor, or Client. Every event is recorded automatically with a UTC timestamp converted to local time for display.
+Record these events automatically:
+
+Proposal created — "Proposal created by [Builder Name] · [date] [time]"
+Proposal sent to client — "Sent to [Client Email] · [date] [time]"
+Proposal viewed by client — "Viewed by [Client Name] · [date] [time]" — triggered the moment the client opens the proposal detail screen
+Revision requested — "Revision requested by [Client Name] · [date] [time] · Note: [their comment]"
+Proposal declined — "Declined by [Client Name] · [date] [time]"
+Proposal accepted and signed — "Accepted and signed by [Client Name] · [date] [time] · Full name entered: [typed signature]"
+Any change order added after signing — "Change order submitted by [name] · [date] [time] · $[amount]"
+
+Display this audit log at the bottom of the proposal detail screen for all roles under a section titled "RECORD OF EVENTS." Each entry is a single line in chronological order, oldest at top, newest at bottom. Muted grey text, small font, timestamp on the right. No editing UI anywhere near this section.
+
+PART 3 — E-signature and lock:
+When the client taps "Accept Proposal" the e-signature modal appears showing:
+
+The full proposal total in large text
+The square footage
+The text: "By typing your full legal name below you agree to the scope of work, total cost, and terms outlined in this proposal. This agreement is binding and cannot be modified without a signed change order."
+A typed full-name input field
+A checkbox: "I have read and agree to the terms above" — must be checked before Confirm is active
+A legal confirmation timestamp shown in the modal before they sign: "You are signing on [Day, Date] at [Time] from [device type]"
+Confirm button — orange, disabled until name is typed and checkbox is checked
+
+Once signed:
+
+The entire proposal is locked — every field becomes read-only for all parties, no exceptions
+A green "SIGNED & ACCEPTED" banner appears at the top of the proposal for all viewers
+The signed proposal shows the client's typed name and the exact timestamp permanently at the bottom above the audit log: "Signed by [Full Name] · [Date] · [Time]" in a bordered box that visually looks like a signature block
+Builder and all contractors on the project receive a push notification: "Proposal accepted and signed by [Client Name] · Project is a go"
+The project status automatically updates to "Active" if it wasn't already
+
+
+PART 4 — Construction Drawings Library:
+Once a proposal is signed and the project is active, a new "Drawings" tab appears inside the project view alongside the existing tabs. This tab is accessible to all roles.
+The Drawings tab contains a categorized file library. Categories:
+
+Architectural
+Structural
+Electrical
+Plumbing
+HVAC
+Civil
+Landscape
+Other
+
+Each category is a collapsible section. Tapping the category header expands it to show all files in that category.
+Each file card shows:
+
+File name
+Version number (v1, v2, v3 — auto-incremented each time a new version is uploaded to the same category with the same name)
+Uploaded by — avatar initials, name, role badge
+Upload timestamp
+File type badge — PDF, DWG, PNG, JPG
+A download/view button
+
+Files within each category are sorted in reverse chronological order — newest version at top. Older versions are collapsed under a "Show previous versions" toggle so the latest is always immediately visible but history is never deleted.
+Uploading a new drawing:
+Builder and Contractor roles see an "Upload Drawing" button at the top of the Drawings tab. Tapping opens a sheet with:
+
+File picker — supports PDF, PNG, JPG, DWG
+Category selector — the same list above, single select
+Drawing name field — text input
+Version note — optional field: "What changed in this version?" e.g. "Updated kitchen electrical layout"
+Upload button
+
+When a new version of an existing drawing is uploaded (same name, same category), the system automatically increments the version number and adds an entry to the project audit log: "New version of [Drawing Name] uploaded by [Name] · v[X] · [date] [time]"
+All parties receive a push notification when a new drawing or updated version is uploaded: "New drawing uploaded · [Drawing Name] v[X] · [Category] · [Project Name]"
+Clients can view and download drawings but cannot upload. They never see the Upload button.
+Version history is permanent and append-only — no drawing file can be deleted by any user. If a builder wants to remove a drawing, they must upload a new version marked "SUPERSEDED" in the version note. This keeps a complete record of all design decisions.
+
+PART 5 — Project audit log:
+Separate from the proposal audit log, each active project has its own master audit log accessible from the Project tab under a section called "Project Record." This captures:
+
+Proposal signed and project started
+Every drawing uploaded or updated
+Every change order submitted and signed
+Every invoice created and paid
+Every approval signed
+
+Same rules — append only, no editing, full timestamps, visible to all roles.
+
+Do not change anything else in the app. All existing flows for messaging, scheduling, updates, and the calendar remain exactly as they are.

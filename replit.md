@@ -45,7 +45,7 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
   - `app/(tabs)/projects.tsx` — projects list
   - `app/(tabs)/approvals.tsx` — approvals center (hidden from tab bar, still navigable)
   - `app/(tabs)/finance.tsx` — invoices & finance (hidden from tab bar, still navigable)
-  - `app/project/[id]/index.tsx` — project detail (7 tabs)
+  - `app/project/[id]/index.tsx` — project detail (7 tabs + Drawings tab for active projects)
   - `app/project/[id]/messages.tsx` — project team chat
 
 #### Roles
@@ -83,6 +83,13 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - `@buildflow_thread_read` — thread read timestamps
 - `@buildflow_approval_viewed` — approval viewed timestamps (read receipts)
 - `@buildflow_archived` — archived project IDs
+
+#### Quote/Proposal Overhaul (DATA_VERSION v9)
+- **Project Specs in Quote Builder**: Step 1 now includes Square Footage (required for send), Project Type (pill selector: New Build/Renovation/Addition/Commercial/Other), and Floors (pill selector: 1/2/3/4+); fields stored on `Quote` as `squareFootage`, `projectType`, `floors`
+- **Proposal Audit Trail**: `Proposal` interface includes `auditLog: ProposalAuditEntry[]`; `addProposal` and `updateProposalStatus` auto-log events; `markProposalViewed` logs client view; full "Record of Events" in `ProposalDetailModal`
+- **E-Signature & Lock**: `ProposalDetailModal` shows e-sig modal (checkbox + typed name + legal timestamp); once accepted, renders "SIGNED & ACCEPTED" green banner + signature block (bordered box)
+- **Drawings Library**: `Drawing` interface with `category`, `version`, `versionNote`, `uploadedByName`, `fileType`; `DRAWING_CATEGORIES` and `DRAWING_CATEGORY_LABELS` exported from AppDataContext; Drawings tab on active projects with category pills, search, grouped cards, and upload button for builders/contractors
+- **Project Audit Log**: `ProjectAuditEntry` interface (`event`, `actor`, `timestamp`); `getProjectAuditLog` and `addProjectAuditEntry` context functions; "Project Record" section at bottom of Overview tab shows up to 8 entries with colored dots
 
 #### Demo Data (v5)
 - 2 demo projects (Riverside Modern Home + Downtown Office Renovation)

@@ -236,6 +236,7 @@ export function CreateProposalModal({ visible, onClose }: Props) {
       estimatedDuration: duration.trim() || undefined,
       status: "sent",
       sentAt: new Date().toISOString(),
+      auditLog: [],
     });
 
     setIsSending(false);
