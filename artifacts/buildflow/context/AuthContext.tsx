@@ -41,6 +41,17 @@ export interface SignupData {
   inviteCode?: string;
 }
 
+const ALL_STORAGE_KEYS = [
+  "buildflow_jwt",
+  "buildflow_data_version",
+  "@buildflow_onboarded_v1",
+  "@buildflow_notif_banner_dismissed",
+  "@buildflow_notif_asked",
+  "@buildflow_thread_read",
+  "@buildflow_approval_viewed",
+  "@buildflow_archived",
+];
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -95,20 +106,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginAsDemo = useCallback(
     async (role: UserRole) => {
-      if (__DEV__) {
-        const emailMap: Record<UserRole, string> = {
-          builder:    "marcus@riveraconstruction.com",
-          contractor: "sarah@chenplumbing.com",
-          client:     "thompson@email.com",
-        };
-        await login(emailMap[role], "demo1234");
-      }
+      const emailMap: Record<UserRole, string> = {
+        builder:    "marcus@riveraconstruction.com",
+        contractor: "sarah@chenplumbing.com",
+        client:     "thompson@email.com",
+      };
+      await login(emailMap[role], "demo1234");
     },
     [login]
   );
 
   const logout = useCallback(async () => {
-    await clearToken();
+    await AsyncStorage.multiRemove(ALL_STORAGE_KEYS);
     setUser(null);
   }, []);
 

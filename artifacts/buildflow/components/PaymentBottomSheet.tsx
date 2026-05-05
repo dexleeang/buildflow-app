@@ -18,7 +18,7 @@ interface Props {
   visible: boolean;
   invoice: Invoice | null;
   onClose: () => void;
-  onSuccess: (invoiceId: string, newAmountPaid: number, newStatus: string) => void;
+  onSuccess: (invoiceId: string, newAmountPaid: number, newStatus: "paid" | "partial") => void;
 }
 
 function fmtCurrency(n: number) {

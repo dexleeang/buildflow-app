@@ -18,7 +18,7 @@ import { useAuth } from "@/context/AuthContext";
 export default function LoginScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { login, loginAsDemo } = useAuth();
+  const { login } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -33,6 +33,7 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await login(email, password);
+      router.replace("/(tabs)");
     } catch (e: any) {
       Alert.alert("Login failed", e.message || "Invalid credentials.");
     } finally {
@@ -41,9 +42,9 @@ export default function LoginScreen() {
   };
 
   const demoAccounts = [
-    { label: "Builder Demo", email: "marcus@riveraconstruction.com", color: "#1e3a5f" },
-    { label: "Contractor Demo", email: "sarah@chenplumbing.com", color: "#0ea5e9" },
-    { label: "Client Demo", email: "thompson@email.com", color: "#f97316" },
+    { label: "Builder Demo", email: "marcus@riveraconstruction.com", password: "demo1234", color: "#1e3a5f" },
+    { label: "Contractor Demo", email: "sarah@chenplumbing.com", password: "demo1234", color: "#0ea5e9" },
+    { label: "Client Demo", email: "thompson@email.com", password: "demo1234", color: "#f97316" },
   ];
 
   return (
@@ -57,7 +58,7 @@ export default function LoginScreen() {
           },
         ]}
       >
-        <Pressable style={styles.backBtn} onPress={() => router.back()}>
+        <Pressable style={styles.backBtn} onPress={() => router.replace("/onboarding")}>
           <Ionicons name="arrow-back" size={20} color="#fff" />
         </Pressable>
         <Text style={styles.headerTitle}>Sign In</Text>
@@ -124,7 +125,7 @@ export default function LoginScreen() {
               <Ionicons name="lock-closed-outline" size={16} color={colors.mutedForeground} />
               <TextInput
                 style={[styles.input, { color: colors.foreground }]}
-                value={password}
+                value={email === "" ? "" : password}
                 onChangeText={setPassword}
                 placeholder="Your password"
                 placeholderTextColor={colors.mutedForeground}
@@ -171,7 +172,7 @@ export default function LoginScreen() {
                 ]}
                 onPress={() => {
                   setEmail(d.email);
-                  setPassword("demo123");
+                  setPassword(d.password);
                 }}
               >
                 <Text style={[styles.demoBtnText, { color: d.color }]}>
@@ -184,7 +185,7 @@ export default function LoginScreen() {
 
         <Pressable
           style={({ pressed }) => [styles.signupLink, { opacity: pressed ? 0.7 : 1 }]}
-          onPress={() => router.back()}
+          onPress={() => router.replace("/onboarding")}
         >
           <Text style={[styles.signupLinkText, { color: colors.mutedForeground }]}>
             Don't have an account?{" "}

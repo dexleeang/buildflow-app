@@ -50,6 +50,7 @@ export default function RoleSelectionScreen() {
 
   const handleDemoLogin = async (role: UserRole) => {
     await loginAsDemo(role);
+    router.replace("/(tabs)");
   };
 
   return (

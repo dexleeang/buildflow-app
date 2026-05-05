@@ -1,0 +1,38 @@
+Fix the sign out button and navigation back to the sign up / onboarding screen. This is blocking all testing.
+Read these files before touching anything:
+
+artifacts/buildflow/context/AuthContext.tsx
+artifacts/buildflow/app/(tabs)/profile.tsx
+artifacts/buildflow/app/_layout.tsx
+artifacts/buildflow/app/onboarding/index.tsx
+
+
+Fix 1 — Sign out button does nothing:
+Find the sign out button in app/(tabs)/profile.tsx. It currently calls logout() from AuthContext but nothing happens after. Fix it so that after logout() completes it navigates the user completely out of the app tabs and back to the onboarding screen.
+The navigation after logout must use router.replace("/onboarding") — not router.push — so the user cannot press back and return to the authenticated screens.
+Also clear ALL locally stored data on logout: clear buildflow_jwt from AsyncStorage, clear buildflow_onboarded flag, clear any cached thread read timestamps, approval viewed timestamps, and archived project IDs from AsyncStorage. The user should start completely fresh if they log back in.
+Fix 2 — App layout not redirecting unauthenticated users:
+In app/_layout.tsx, add a redirect guard. When the app loads and isLoading is false:
+
+If user is null, redirect to /onboarding using router.replace
+If user exists, stay on the current route or redirect to /(tabs) if on the onboarding screen
+
+This ensures that after logout, the user always lands on the onboarding screen and cannot access any tab screen without being logged in.
+Fix 3 — Onboarding back to role selection:
+On the login screen at app/onboarding/login.tsx, confirm there is a visible back button or "Sign up instead" link that navigates back to app/onboarding/index.tsx. If it doesn't exist, add it.
+On the signup screen at app/onboarding/signup.tsx, confirm there is a back button that returns to app/onboarding/index.tsx. If it doesn't exist, add it.
+Fix 4 — Demo login buttons on onboarding:
+On the role selection screen app/onboarding/index.tsx, confirm the three role cards (Client, Builder, Contractor) still work and call loginAsDemo(role). After demo login completes, navigate to /(tabs). If this navigation is broken, fix it.
+
+Test after fixing:
+
+Open the app logged in as any user
+Go to Profile tab
+Tap Sign Out
+Confirm the app navigates to the onboarding/role selection screen immediately
+Confirm tapping back does NOT return to the authenticated tabs
+Confirm tapping a role card on onboarding logs in as demo and reaches the home screen
+Confirm tapping Sign Up reaches the signup form
+Confirm tapping Log In reaches the login form
+
+Run pnpm run typecheck and fix all errors before finishing.

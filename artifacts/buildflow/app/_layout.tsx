@@ -6,7 +6,7 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Redirect, Stack, useSegments } from "expo-router";
+import { router, Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -29,18 +29,17 @@ function RootLayoutNav() {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
 
+  useEffect(() => {
+    if (isLoading) return;
+    const inOnboarding = segments[0] === "onboarding";
+    if (!user && !inOnboarding) {
+      router.replace("/onboarding");
+    } else if (user && inOnboarding) {
+      router.replace("/(tabs)");
+    }
+  }, [user, isLoading, segments]);
+
   if (isLoading) return null;
-
-  const inOnboarding = segments[0] === "onboarding";
-  const inTabs = segments[0] === "(tabs)";
-
-  if (!user && !inOnboarding) {
-    return <Redirect href="/onboarding/login" />;
-  }
-
-  if (user && inOnboarding) {
-    return <Redirect href="/(tabs)" />;
-  }
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
