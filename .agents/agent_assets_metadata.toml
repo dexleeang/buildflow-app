@@ -11,3 +11,9 @@ id = "Gt0t-KRuMq64AjtZqHBV1"
 uri = "file://buildflow_project.zip"
 type = "unspecified"
 title = "BuildFlow Project (full source)"
+
+[[outputs]]
+id = "i_o0aI6gmN6EzRfDsPt3w"
+uri = "file://buildflow-latest.tar.gz"
+type = "unspecified"
+title = "BuildFlow — Latest Source (tar.gz)"
