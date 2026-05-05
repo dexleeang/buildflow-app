@@ -1,0 +1,31 @@
+
+PROMPT 1 OF 3 — Database + API Endpoints
+
+Read replit.md and artifacts/buildflow/context/AppDataContext.tsx fully before writing any code. The TypeScript interfaces in AppDataContext are the source of truth for all data shapes.
+Rules — follow without exception:
+
+Complete everything in this prompt fully before stopping
+Run pnpm run typecheck at the end and fix all TypeScript errors
+Never use any as a type
+Never hardcode secrets — read from process.env
+Confirm in your response exactly what was built
+
+
+STEP 1 — Database Schema
+Using Drizzle ORM, create the following tables in lib/db/src/schema/index.ts. Use text for strings, integer for numbers, boolean for booleans, timestamp for dates, jsonb for arrays and nested objects.
+Create these tables:
+users — id (text, primary key), full_name (text), email (text, unique), phone (text), username (text, unique), password_hash (text), role (text), company_name (text nullable), created_at (timestamp default now)
+projects — id (text, primary key), name (text), address (text), client_id (text), client_email (text nullable), builder_id (text), contractor_ids (jsonb default []), status (text), stage (text), completion_percent (integer default 0), start_date (text), estimated_end_date (text), description (text), created_at (timestamp default now)
+messages — id (text, primary key), project_id (text), thread_id (text), sender_id (text), sender_name (text), sender_role (text), content (text), timestamp (timestamp default now), is_read (boolean default false), attachments (jsonb nullable)
+daily_updates — id (text, primary key), project_id (text), author_id (text), author_name (text), author_role (text), date (text), title (text nullable), content (text), weather (text nullable), blockers (text nullable), photos (jsonb default []), category (text nullable), is_official_update (boolean default false), voice_posted (boolean default false)
+approvals — id (text, primary key), project_id (text), type (text), title (text), submitted_by (text), submitted_by_role (text), price_impact (integer default 0), schedule_impact (integer default 0), status (text default "pending"), created_at (timestamp default now), description (text nullable), quote_id (text nullable), signed_name (text nullable), signature_type (text nullable), signed_at (timestamp nullable), signature_comment (text nullable)
+invoices — id (text, primary key), project_id (text), invoice_number (text), status (text), items (jsonb default []), subtotal (integer default 0), tax (integer default 0), total (integer default 0), amount_paid (integer default 0), due_date (text), issued_date (text)
+quotes — id (text, primary key), project_id (text), quote_number (text nullable), company_name (text nullable), client_name (text nullable), client_email (text nullable), client_phone (text nullable), project_address (text nullable), status (text default "draft"), items (jsonb default []), subtotal (integer default 0), tax (integer default 0), tax_rate (integer nullable), total (integer default 0), created_at (timestamp default now), sent_at (timestamp nullable), notes (text nullable), legal_text (text nullable), signed_name (text nullable), signed_at (timestamp nullable), square_footage (integer nullable), project_type (text nullable), floors (integer nullable)
+proposals — id (text, primary key), project_id (text nullable), sender_id (text), sender_name (text), recipient_client_name (text), recipient_client_email (text), recipient_client_phone (text nullable), project_address (text), project_summary (text), line_items (jsonb default []), tax_rate (integer default 0), subtotal (integer default 0), tax (integer default 0), total (integer default 0), notes (text nullable), valid_days (integer default 30), estimated_duration (text nullable), status (text default "draft"), created_at (timestamp default now), sent_at (timestamp nullable), accepted_at (timestamp nullable), declined_at (timestamp nullable), changes_requested_at (timestamp nullable), changes_note (text nullable), signed_name (text nullable), signed_at (timestamp nullable), square_footage (integer nullable), project_type (text nullable), floors (integer nullable), audit_log (jsonb default [])
+change_orders — id (text, primary key), project_id (text), title (text), description (text), cost_impact (integer default 0), time_impact (integer default 0), status (text default "draft"), submitted_by (text), submitted_by_role (text), created_at (timestamp default now)
+calendar_events — id (text, primary key), project_id (text), title (text), type (text), description (text nullable), date (text), time (text nullable), visibility (text default "everyone"), created_by (text)
+drawings — id (text, primary key), project_id (text), name (text), category (text), file_type (text), version (integer default 1), version_note (text nullable), uploaded_by_id (text), uploaded_by_name (text), uploaded_by_role (text), uploaded_at (timestamp default now), url (text nullable)
+project_audit_log — id (text, primary key), project_id (text), event (text), actor (text), timestamp (timestamp default now)
+schedule_items — id (text, primary key), project_id (text), title (text), description (text nullable), start_date (text), end_date (text), status (text default "upcoming"), assigned_to (jsonb default [])
+After creating the schema run pnpm --filter @workspace/db run push to apply it. Confirm all tables were created.
+Then seed the database with all existing demo data from AppDataContext.tsx — both projects, all messages, updates, approvals, invoices, quotes, proposals, schedule items, and calendar events. Create three demo user records: builder-1 Marcus Rivera (marcus@riveraconstruction.com), contractor-1 Sarah Chen (sarah@chenplumbing.com), client-1 James Thompson (thompson@email.com). Hash all three passwords as "demo1234" using bcrypt with 12 rounds.

@@ -56,7 +56,7 @@ router.post("/voice-command", async (req, res) => {
       ],
     });
 
-    const textBlock = message.content.find((b) => b.type === "text");
+    const textBlock = message.content.find((b: { type: string }) => b.type === "text");
     const rawText = textBlock?.type === "text" ? textBlock.text : "";
 
     try {

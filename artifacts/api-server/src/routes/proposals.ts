@@ -39,7 +39,7 @@ router.post("/generate-proposal", async (req, res) => {
       messages: [{ role: "user", content: roughNotes.trim() }],
     });
 
-    const textBlock = message.content.find((b) => b.type === "text");
+    const textBlock = message.content.find((b: { type: string }) => b.type === "text");
     const rawText = textBlock?.type === "text" ? textBlock.text : "";
 
     try {

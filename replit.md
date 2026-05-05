@@ -22,6 +22,7 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
+- `pnpm --filter @workspace/scripts run seed` — (re)seed database with all demo data
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
@@ -91,18 +92,20 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - **Drawings Library**: `Drawing` interface with `category`, `version`, `versionNote`, `uploadedByName`, `fileType`; `DRAWING_CATEGORIES` and `DRAWING_CATEGORY_LABELS` exported from AppDataContext; Drawings tab on active projects with category pills, search, grouped cards, and upload button for builders/contractors
 - **Project Audit Log**: `ProjectAuditEntry` interface (`event`, `actor`, `timestamp`); `getProjectAuditLog` and `addProjectAuditEntry` context functions; "Project Record" section at bottom of Overview tab shows up to 8 entries with colored dots
 
-#### Demo Data (v5)
-- 2 demo projects (Riverside Modern Home + Downtown Office Renovation)
-- 7 demo messages including 1 with update photo attachment
-- 3 pending approvals (ready to sign as client)
-- 5 daily updates with 12 colored photo placeholders across framing/plumbing/hvac/milestone categories
-- Full schedule timelines
-- Multiple invoices (paid, sent, overdue)
-- Change orders (submitted, approved)
-- Files catalog
-- 1 demo proposal (builder-1 Marcus Rivera → James Thompson, $47,500 kitchen renovation, status: "sent")
-- 6 demo calendar events on proj-1 (2 milestones, 1 inspection, 1 delivery, 1 site visit, 1 personal note — all in April 2026)
-- Data versioning via `buildflow_data_version` key to handle schema migrations (current: v7)
+#### Demo Data (v9)
+- 17 demo projects across all statuses (active, on_hold, planning, completed)
+- 11 messages (project threads + update-reply threads)
+- 5 daily updates with colored photo placeholders
+- 3 pending approvals
+- 5 invoices (paid, sent, overdue)
+- 2 quotes (both approved)
+- 4 change orders (submitted, approved)
+- 1 proposal (sent, with audit log)
+- 6 calendar events on proj-1
+- 15 schedule items across proj-1 and proj-2
+- 7 drawings across all categories
+- 2 project audit log entries for proj-1
+- Data versioning via `buildflow_data_version` key (current: v9)
 
 #### Quote Builder
 - **Entry point**: Builder/Contractor only — `+` button on Projects tab → "New Quote"
