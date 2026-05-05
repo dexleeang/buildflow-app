@@ -49,7 +49,8 @@ const CreateProjectBody = z.object({
   name:              z.string().min(1),
   address:           z.string().min(1),
   clientId:          z.string().optional(),
-  clientEmail:       z.string().optional(),
+  clientEmail:       z.string().email().optional().or(z.literal("")),
+  clientName:        z.string().optional(),
   contractorIds:     z.array(z.string()).default([]),
   status:            z.enum(["planning", "active", "on_hold", "completed"]).default("planning"),
   stage:             z.string().default("Pre-Construction"),
@@ -57,6 +58,9 @@ const CreateProjectBody = z.object({
   startDate:         z.string().min(1),
   estimatedEndDate:  z.string().min(1),
   description:       z.string().default(""),
+  projectType:       z.string().optional(),
+  squareFootage:     z.number().int().positive().optional(),
+  floors:            z.number().int().positive().optional(),
 });
 
 router.post("/projects", async (req: Request, res: Response): Promise<void> => {
@@ -71,10 +75,12 @@ router.post("/projects", async (req: Request, res: Response): Promise<void> => {
 
   try {
     const id = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const clientId = parsed.data.clientId ?? userId;
+    const { clientId: _omit, ...rest } = parsed.data;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [row] = await db
       .insert(projectsTable)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .values({ id, builderId: userId, ...parsed.data } as any)
+      .values({ id, builderId: userId, clientId, ...rest } as any)
       .returning();
     res.status(201).json(row);
   } catch (err) {

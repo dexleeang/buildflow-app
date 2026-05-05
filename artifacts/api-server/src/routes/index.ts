@@ -15,6 +15,8 @@ import drawingsRouter from "./drawings.js";
 import changeOrdersRouter from "./change-orders.js";
 import auditRouter from "./audit.js";
 import voiceRouter from "./voice.js";
+import invitesRouter from "./invites.js";
+import paymentsRouter from "./payments.js";
 
 const router: IRouter = Router();
 
@@ -36,5 +38,7 @@ router.use(drawingsRouter);
 router.use(changeOrdersRouter);
 router.use(auditRouter);
 router.use(voiceRouter);
+router.use(invitesRouter);
+router.use(paymentsRouter);
 
 export default router;

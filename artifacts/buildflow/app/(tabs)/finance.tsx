@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
-  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -15,14 +14,16 @@ import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData, type Invoice, type Quote } from "@/context/AppDataContext";
 import { StatusBadge } from "@/components/StatusBadge";
+import { PaymentBottomSheet } from "@/components/PaymentBottomSheet";
 
 export default function FinanceScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
-  const { invoices, quotes, getUserProjects, getProjectById, sendQuoteForSignature } = useAppData();
+  const { invoices, quotes, getUserProjects, getProjectById, sendQuoteForSignature, updateInvoice } = useAppData();
   const [filter, setFilter] = useState("all");
   const [sentIds, setSentIds] = useState<Set<string>>(new Set());
+  const [paymentInvoice, setPaymentInvoice] = useState<Invoice | null>(null);
 
   if (!user) return null;
 
@@ -51,29 +52,6 @@ export default function FinanceScreen() {
     }).format(amount);
 
   const statusFilters = ["all", "draft", "sent", "paid", "overdue", "partial"];
-
-  const statusColor = (inv: Invoice) => {
-    if (inv.status === "paid") return "#22c55e";
-    if (inv.status === "overdue") return "#ef4444";
-    if (inv.status === "partial") return "#f59e0b";
-    if (inv.status === "sent") return "#0ea5e9";
-    return colors.mutedForeground;
-  };
-
-  const handlePayIntent = (inv: Invoice) => {
-    Alert.alert(
-      "Mark Payment Intent",
-      `You're about to confirm intent to pay ${fmt(inv.total - inv.amountPaid)} for ${inv.invoiceNumber}. Your builder will be notified.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Confirm Intent",
-          onPress: () =>
-            Alert.alert("Confirmed", "Your payment intent has been recorded. Your builder will follow up."),
-        },
-      ]
-    );
-  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -313,7 +291,7 @@ export default function FinanceScreen() {
                           opacity: pressed ? 0.85 : 1,
                         },
                       ]}
-                      onPress={() => handlePayIntent(inv)}
+                      onPress={() => setPaymentInvoice(inv)}
                     >
                       <Ionicons name="card-outline" size={16} color="#fff" />
                       <Text style={styles.payBtnText}>
@@ -326,6 +304,17 @@ export default function FinanceScreen() {
           })
         )}
       </ScrollView>
+
+      {/* Payment bottom sheet */}
+      <PaymentBottomSheet
+        visible={paymentInvoice !== null}
+        invoice={paymentInvoice}
+        onClose={() => setPaymentInvoice(null)}
+        onSuccess={(invoiceId, newAmountPaid, newStatus) => {
+          updateInvoice(invoiceId, { amountPaid: newAmountPaid, status: newStatus });
+          setPaymentInvoice(null);
+        }}
+      />
     </View>
   );
 }
@@ -335,6 +324,9 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 20,
     paddingBottom: 16,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
   },
   headerTitle: {
     fontSize: 24,

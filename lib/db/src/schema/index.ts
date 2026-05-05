@@ -29,6 +29,7 @@ export const projectsTable = pgTable("projects", {
   address:           text("address").notNull(),
   clientId:          text("client_id").notNull(),
   clientEmail:       text("client_email"),
+  clientName:        text("client_name"),
   builderId:         text("builder_id").notNull(),
   contractorIds:     jsonb("contractor_ids").$type<string[]>().default([]),
   status:            text("status").notNull(),
@@ -37,6 +38,9 @@ export const projectsTable = pgTable("projects", {
   startDate:         text("start_date").notNull(),
   estimatedEndDate:  text("estimated_end_date").notNull(),
   description:       text("description").notNull(),
+  projectType:       text("project_type"),
+  squareFootage:     integer("square_footage"),
+  floors:            integer("floors"),
   createdAt:         timestamp("created_at").defaultNow(),
 });
 
@@ -235,6 +239,34 @@ export const scheduleItemsTable = pgTable("schedule_items", {
   assignedTo:  jsonb("assigned_to").$type<string[]>().default([]),
 });
 
+// ── invites ───────────────────────────────────────────────────────────────────
+export const invitesTable = pgTable("invites", {
+  id:         text("id").primaryKey(),
+  code:       text("code").notNull().unique(),
+  projectId:  text("project_id").notNull(),
+  role:       text("role").notNull(),
+  email:      text("email"),
+  invitedBy:  text("invited_by").notNull(),
+  acceptedBy: text("accepted_by"),
+  acceptedAt: timestamp("accepted_at"),
+  createdAt:  timestamp("created_at").defaultNow(),
+  expiresAt:  timestamp("expires_at"),
+});
+
+// ── payments ──────────────────────────────────────────────────────────────────
+export const paymentsTable = pgTable("payments", {
+  id:                    text("id").primaryKey(),
+  invoiceId:             text("invoice_id").notNull(),
+  projectId:             text("project_id").notNull(),
+  amount:                integer("amount").notNull(),
+  currency:              text("currency").default("usd"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  stripeClientSecret:    text("stripe_client_secret"),
+  status:                text("status").default("pending"),
+  createdAt:             timestamp("created_at").defaultNow(),
+  confirmedAt:           timestamp("confirmed_at"),
+});
+
 // ── Insert schemas ────────────────────────────────────────────────────────────
 export const insertUserSchema          = createInsertSchema(usersTable);
 export const insertProjectSchema       = createInsertSchema(projectsTable);
@@ -249,6 +281,8 @@ export const insertCalendarEventSchema = createInsertSchema(calendarEventsTable)
 export const insertDrawingSchema       = createInsertSchema(drawingsTable);
 export const insertProjectAuditSchema  = createInsertSchema(projectAuditLogTable);
 export const insertScheduleItemSchema  = createInsertSchema(scheduleItemsTable);
+export const insertInviteSchema        = createInsertSchema(invitesTable);
+export const insertPaymentSchema       = createInsertSchema(paymentsTable);
 
 // ── Select types ──────────────────────────────────────────────────────────────
 export type User            = typeof usersTable.$inferSelect;
@@ -264,6 +298,8 @@ export type CalendarEvent   = typeof calendarEventsTable.$inferSelect;
 export type Drawing         = typeof drawingsTable.$inferSelect;
 export type ProjectAudit    = typeof projectAuditLogTable.$inferSelect;
 export type ScheduleItem    = typeof scheduleItemsTable.$inferSelect;
+export type Invite          = typeof invitesTable.$inferSelect;
+export type Payment         = typeof paymentsTable.$inferSelect;
 
 // ── Insert types ──────────────────────────────────────────────────────────────
 export type InsertUser          = z.infer<typeof insertUserSchema>;
@@ -279,3 +315,5 @@ export type InsertCalendarEvent = z.infer<typeof insertCalendarEventSchema>;
 export type InsertDrawing       = z.infer<typeof insertDrawingSchema>;
 export type InsertProjectAudit  = z.infer<typeof insertProjectAuditSchema>;
 export type InsertScheduleItem  = z.infer<typeof insertScheduleItemSchema>;
+export type InsertInvite        = z.infer<typeof insertInviteSchema>;
+export type InsertPayment       = z.infer<typeof insertPaymentSchema>;

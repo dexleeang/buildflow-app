@@ -84,6 +84,52 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - `@buildflow_thread_read` — thread read timestamps
 - `@buildflow_approval_viewed` — approval viewed timestamps (read receipts)
 - `@buildflow_archived` — archived project IDs
+- `@buildflow_onboarded_v1` — walkthrough shown flag (per device)
+- `@buildflow_notif_banner_dismissed` — persistent banner dismissal flag
+- `@buildflow_notif_asked` — notification permission requested flag
+
+#### Invite System
+- `POST /api/invites` — builder creates invite; returns 8-char alphanumeric code (SMTP email optional)
+- `POST /api/invites/accept` — any user redeems code to join project as client or contractor
+- `GET /api/invites` — list invites created by the authenticated builder
+- Code expires 30 days from creation; gracefully skips email if SMTP_HOST/SMTP_USER/SMTP_PASS not set
+
+#### Payment System
+- `POST /api/payments/create-intent` — client creates payment intent for outstanding invoice amount
+- `POST /api/payments/confirm` — confirm payment; updates invoice amountPaid + status automatically
+- `GET /api/payments/:invoiceId` — list payments for an invoice
+- Simulated mode (no STRIPE_SECRET_KEY): skips Stripe, creates local payment record, instantly confirmable
+- Real mode: uses Stripe PaymentIntents; set STRIPE_SECRET_KEY env var to activate
+
+#### Project Creation Flow
+- 3-step modal (`components/ProjectCreationFlow.tsx`) replaces the old builder-only action sheet stub
+- Step 1: name, address, project type (picker), sq footage, floors, stage (picker), dates, description
+- Step 2: client email + name (optional — generates invite code on project creation)
+- Step 3: success screen with invite code displayed; code also emailed if SMTP configured
+- Wired to HomeScreen "Create Your First Project" button (empty state) and Projects tab action sheet
+
+#### Payment Bottom Sheet
+- `components/PaymentBottomSheet.tsx` — card form with number formatter, expiry, CVC
+- Calls create-intent then confirm; shows success animation + updates invoice in AppDataContext via `updateInvoice`
+- Replaces old Alert-only payment prompt in finance.tsx
+
+#### Walkthrough Modal
+- `components/WalkthroughModal.tsx` — 3-slide per-role first-launch walkthrough
+- Gated by AsyncStorage key `@buildflow_onboarded_v1` (never shows again once dismissed)
+- Builder: Welcome → Invite Team → Quotes & Invoices
+- Contractor: Welcome → Stay Connected → Join via Code
+- Client: Welcome → Approve Changes → Pay Invoices
+
+#### Empty States
+- BuilderHome with 0 projects shows a full welcome card with "Create Your First Project" orange CTA
+- Feature hint pills below the button (invite team, schedule, quotes)
+
+#### Bug Fixes
+- Removed `GreepingHeader` typo wrapper; ContractorHome now uses `GreetingHeader` directly
+- Notification banner dismissal now persists across app restarts via `@buildflow_notif_banner_dismissed` AsyncStorage key
+- Badge counts capped at 99+ via `formatBadge()` helper in index.tsx
+- Project interface extended with `projectType?`, `squareFootage?`, `floors?`, `clientName?`
+- AppDataContext gains `addProject(input) → Promise<Project>` and `updateInvoice(id, updates)` functions
 
 #### Quote/Proposal Overhaul (DATA_VERSION v9)
 - **Project Specs in Quote Builder**: Step 1 now includes Square Footage (required for send), Project Type (pill selector: New Build/Renovation/Addition/Commercial/Other), and Floors (pill selector: 1/2/3/4+); fields stored on `Quote` as `squareFootage`, `projectType`, `floors`

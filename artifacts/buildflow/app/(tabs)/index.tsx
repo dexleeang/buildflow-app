@@ -19,6 +19,12 @@ import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
 import { useNotifications } from "@/hooks/useNotifications";
 import { ProjectDrawer } from "@/components/ProjectDrawer";
 import { NewProjectActionSheet } from "@/components/NewProjectActionSheet";
+import { ProjectCreationFlow } from "@/components/ProjectCreationFlow";
+import { WalkthroughModal } from "@/components/WalkthroughModal";
+
+function formatBadge(n: number): string {
+  return n > 99 ? "99+" : String(n);
+}
 
 // ─── Shared greeting logic ────────────────────────────────────────────────────
 
@@ -312,7 +318,7 @@ const clientS = StyleSheet.create({
 // BUILDER HOME
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function BuilderHome({ onMenuPress, activeProjectId }: { onMenuPress: () => void; activeProjectId: string | null }) {
+function BuilderHome({ onMenuPress, activeProjectId, onCreateProject }: { onMenuPress: () => void; activeProjectId: string | null; onCreateProject: () => void }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -335,6 +341,52 @@ function BuilderHome({ onMenuPress, activeProjectId }: { onMenuPress: () => void
   const firstName = user.fullName.split(/[& ,]/)[0];
   const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
   const projects = getUserProjects(user.id, user.role);
+
+  // Empty state for new builders with no projects
+  if (projects.length === 0) {
+    return (
+      <ScrollView
+        style={[s.container, { backgroundColor: colors.background }]}
+        contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
+        showsVerticalScrollIndicator={false}
+      >
+        <GreetingHeader firstName={firstName} role={user.role} roleColor="#1e3a5f" paddingTop={paddingTop} onMenuPress={onMenuPress} />
+        <View style={s.body}>
+          <View style={builderEmptyS.container}>
+            <View style={builderEmptyS.iconBox}>
+              <Ionicons name="business-outline" size={56} color="#1e3a5f" />
+            </View>
+            <Text style={[builderEmptyS.title, { color: colors.foreground }]}>Welcome, {firstName}!</Text>
+            <Text style={[builderEmptyS.body, { color: colors.mutedForeground }]}>
+              You're all set up. Create your first project to start managing your build — add your client, contractors, schedule, and invoices in one place.
+            </Text>
+            <Pressable
+              style={({ pressed }) => [builderEmptyS.btn, { opacity: pressed ? 0.85 : 1 }]}
+              onPress={onCreateProject}
+            >
+              <Ionicons name="add-circle-outline" size={20} color="#fff" />
+              <Text style={builderEmptyS.btnText}>Create Your First Project</Text>
+            </Pressable>
+            <View style={builderEmptyS.hints}>
+              {[
+                { icon: "people-outline" as const, text: "Invite clients and contractors with a code" },
+                { icon: "calendar-outline" as const, text: "Build and share a project schedule" },
+                { icon: "receipt-outline" as const, text: "Send quotes and collect digital signatures" },
+              ].map((h) => (
+                <View key={h.text} style={builderEmptyS.hint}>
+                  <View style={[builderEmptyS.hintIcon, { backgroundColor: "#1e3a5f20" }]}>
+                    <Ionicons name={h.icon} size={16} color="#1e3a5f" />
+                  </View>
+                  <Text style={[builderEmptyS.hintText, { color: colors.mutedForeground }]}>{h.text}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+    );
+  }
+
   const activeProject =
     (activeProjectId ? projects.find((p) => p.id === activeProjectId) : null) ??
     projects[activeProjectIndex] ??
@@ -536,6 +588,28 @@ function BuilderHome({ onMenuPress, activeProjectId }: { onMenuPress: () => void
   );
 }
 
+const builderEmptyS = StyleSheet.create({
+  container: { alignItems: "center", paddingTop: 32, paddingHorizontal: 20, gap: 16 },
+  iconBox: { width: 100, height: 100, borderRadius: 28, backgroundColor: "#1e3a5f18", alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  title: { fontSize: 26, fontWeight: "700", fontFamily: "Inter_700Bold", textAlign: "center" },
+  body: { fontSize: 15, fontFamily: "Inter_400Regular", lineHeight: 22, textAlign: "center" },
+  btn: {
+    backgroundColor: "#f97316",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderRadius: 14,
+    marginTop: 8,
+  },
+  btnText: { color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold" },
+  hints: { gap: 12, width: "100%", marginTop: 8 },
+  hint: { flexDirection: "row", alignItems: "center", gap: 12 },
+  hintIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  hintText: { fontSize: 14, fontFamily: "Inter_400Regular", flex: 1 },
+});
+
 const builderS = StyleSheet.create({
   pill: {
     paddingHorizontal: 14,
@@ -646,7 +720,7 @@ function ContractorHome({ onMenuPress, activeProjectId }: { onMenuPress: () => v
       contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
       showsVerticalScrollIndicator={false}
     >
-      <GreepingHeader firstName={firstName} role={user.role} roleColor="#0ea5e9" paddingTop={paddingTop} onMenuPress={onMenuPress} />
+      <GreetingHeader firstName={firstName} role={user.role} roleColor="#0ea5e9" paddingTop={paddingTop} onMenuPress={onMenuPress} />
 
       <View style={s.body}>
         {/* ── Today's Task ── */}
@@ -784,11 +858,6 @@ function ContractorHome({ onMenuPress, activeProjectId }: { onMenuPress: () => v
   );
 }
 
-// Fix typo in contractor greeting component call
-function GreepingHeader(props: Parameters<typeof GreetingHeader>[0]) {
-  return <GreetingHeader {...props} />;
-}
-
 const shortcutS = StyleSheet.create({
   pill: {
     flexDirection: "row",
@@ -861,6 +930,7 @@ export default function HomeScreen() {
   const { activeProjectId, setActiveProjectId } = useActiveProject();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [newProjectSheetOpen, setNewProjectSheetOpen] = useState(false);
+  const [showProjectFlow, setShowProjectFlow] = useState(false);
 
   if (!user) return null;
 
@@ -885,7 +955,11 @@ export default function HomeScreen() {
       {user.role === "client" ? (
         <ClientHome onMenuPress={openDrawer} activeProjectId={activeProjectId} />
       ) : user.role === "builder" ? (
-        <BuilderHome onMenuPress={openDrawer} activeProjectId={activeProjectId} />
+        <BuilderHome
+          onMenuPress={openDrawer}
+          activeProjectId={activeProjectId}
+          onCreateProject={() => setShowProjectFlow(true)}
+        />
       ) : (
         <ContractorHome onMenuPress={openDrawer} activeProjectId={activeProjectId} />
       )}
@@ -899,6 +973,14 @@ export default function HomeScreen() {
       <NewProjectActionSheet
         visible={newProjectSheetOpen}
         onClose={() => setNewProjectSheetOpen(false)}
+      />
+      <ProjectCreationFlow
+        visible={showProjectFlow}
+        onClose={() => setShowProjectFlow(false)}
+      />
+      <WalkthroughModal
+        role={user.role as "builder" | "contractor" | "client"}
+        onDismiss={() => {}}
       />
     </View>
   );

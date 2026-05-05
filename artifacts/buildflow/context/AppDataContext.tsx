@@ -69,6 +69,7 @@ export interface Project {
   address: string;
   clientId: string;
   clientEmail?: string;
+  clientName?: string;
   builderId: string;
   contractorIds: string[];
   status: ProjectStatus;
@@ -77,7 +78,25 @@ export interface Project {
   startDate: string;
   estimatedEndDate: string;
   description: string;
+  projectType?: string;
+  squareFootage?: number;
+  floors?: number;
   coverImage?: string;
+}
+
+export interface CreateProjectInput {
+  name: string;
+  address: string;
+  startDate: string;
+  estimatedEndDate: string;
+  description?: string;
+  stage?: string;
+  status?: ProjectStatus;
+  projectType?: string;
+  squareFootage?: number;
+  floors?: number;
+  clientEmail?: string;
+  clientName?: string;
 }
 
 export interface Message {
@@ -421,6 +440,8 @@ interface AppDataContextValue extends AppData {
   addQuotePreset: (preset: Omit<QuotePreset, "id">) => void;
   removeQuotePreset: (id: string) => void;
   getQuoteById: (id: string) => Quote | undefined;
+  addProject: (input: CreateProjectInput) => Promise<Project>;
+  updateInvoice: (id: string, updates: Partial<Invoice>) => void;
 }
 
 const DEFAULT_QUOTE_PRESETS: QuotePreset[] = [
@@ -1263,6 +1284,46 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [data.quotes]
   );
 
+  const addProject = useCallback(
+    async (input: CreateProjectInput): Promise<Project> => {
+      const res = await apiFetch("/projects", {
+        method: "POST",
+        body: JSON.stringify({
+          name: input.name,
+          address: input.address,
+          startDate: input.startDate,
+          estimatedEndDate: input.estimatedEndDate,
+          description: input.description ?? "",
+          stage: input.stage ?? "Pre-Construction",
+          status: input.status ?? "planning",
+          projectType: input.projectType,
+          squareFootage: input.squareFootage,
+          floors: input.floors,
+          clientEmail: input.clientEmail,
+          clientName: input.clientName,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(err.error ?? "Failed to create project");
+      }
+      const project = await res.json() as Project;
+      setData((prev) => ({ ...prev, projects: [...prev.projects, project] }));
+      return project;
+    },
+    []
+  );
+
+  const updateInvoice = useCallback(
+    (id: string, updates: Partial<Invoice>) => {
+      setData((prev) => ({
+        ...prev,
+        invoices: prev.invoices.map((inv) => (inv.id === id ? { ...inv, ...updates } : inv)),
+      }));
+    },
+    []
+  );
+
   return (
     <AppDataContext.Provider
       value={{
@@ -1317,6 +1378,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         addQuotePreset,
         removeQuotePreset,
         getQuoteById,
+        addProject,
+        updateInvoice,
       }}
     >
       {children}

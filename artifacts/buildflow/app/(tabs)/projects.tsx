@@ -23,6 +23,7 @@ import { ProposalDetailModal } from "@/components/ProposalDetailModal";
 import { CreateProposalModal } from "@/components/CreateProposalModal";
 import QuoteBuilderModal from "@/components/QuoteBuilderModal";
 import QuoteViewModal from "@/components/QuoteViewModal";
+import { ProjectCreationFlow } from "@/components/ProjectCreationFlow";
 
 type SubTab = "projects" | "approvals";
 
@@ -44,6 +45,7 @@ export default function ProjectsScreen() {
   const [showCreateProposal, setShowCreateProposal] = useState(false);
   const [showActionSheet, setShowActionSheet] = useState(false);
   const [showQuoteBuilder, setShowQuoteBuilder] = useState(false);
+  const [showProjectFlow, setShowProjectFlow] = useState(false);
   const [quoteViewState, setQuoteViewState] = useState<{ quoteId: string; approvalId: string } | null>(null);
 
   if (!user) return null;
@@ -374,9 +376,10 @@ export default function ProjectsScreen() {
               style={[styles.asBtn, { borderBottomColor: colors.border }]}
               onPress={() => {
                 setShowActionSheet(false);
+                setShowProjectFlow(true);
               }}
             >
-              <Ionicons name="business-outline" size={22} color={colors.foreground} />
+              <Ionicons name="business-outline" size={22} color="#f97316" />
               <View>
                 <Text style={[styles.asBtnText, { color: colors.foreground }]}>New Project</Text>
                 <Text style={[styles.asBtnSub, { color: colors.mutedForeground }]}>Create and invite a client</Text>
@@ -406,6 +409,12 @@ export default function ProjectsScreen() {
           approvalId={quoteViewState.approvalId}
         />
       )}
+
+      {/* Project Creation Flow */}
+      <ProjectCreationFlow
+        visible={showProjectFlow}
+        onClose={() => setShowProjectFlow(false)}
+      />
     </View>
   );
 }

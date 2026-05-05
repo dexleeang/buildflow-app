@@ -12,6 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 import { CreateProposalModal } from "@/components/CreateProposalModal";
 import QuoteBuilderModal from "@/components/QuoteBuilderModal";
+import { ProjectCreationFlow } from "@/components/ProjectCreationFlow";
 
 interface Props {
   visible: boolean;
@@ -24,13 +25,13 @@ export function NewProjectActionSheet({ visible, onClose }: Props) {
   const { getUserProjects } = useAppData();
   const [showCreateProposal, setShowCreateProposal] = useState(false);
   const [showQuoteBuilder, setShowQuoteBuilder] = useState(false);
+  const [showProjectFlow, setShowProjectFlow] = useState(false);
 
   const projects = user ? getUserProjects(user.id, user.role) : [];
   const firstProject = projects[0];
 
   return (
     <>
-      {/* The bottom-sheet itself */}
       <Modal
         visible={visible}
         transparent
@@ -41,12 +42,26 @@ export function NewProjectActionSheet({ visible, onClose }: Props) {
           <View style={[sh.sheet, { backgroundColor: colors.navBackground }]}>
             <View style={sh.handle} />
 
+            {/* New Project */}
+            <Pressable
+              style={[sh.btn, { borderBottomColor: colors.border }]}
+              onPress={() => { onClose(); setShowProjectFlow(true); }}
+            >
+              <Ionicons name="business-outline" size={22} color="#f97316" />
+              <View style={sh.btnTextCol}>
+                <Text style={[sh.btnTitle, { color: colors.foreground }]}>New Project</Text>
+                <Text style={[sh.btnSub, { color: colors.mutedForeground }]}>
+                  Create a project and invite your client
+                </Text>
+              </View>
+            </Pressable>
+
             {/* AI Proposal */}
             <Pressable
               style={[sh.btn, { borderBottomColor: colors.border }]}
               onPress={() => { onClose(); setShowCreateProposal(true); }}
             >
-              <Ionicons name="document-text-outline" size={22} color="#f97316" />
+              <Ionicons name="document-text-outline" size={22} color="#0ea5e9" />
               <View style={sh.btnTextCol}>
                 <Text style={[sh.btnTitle, { color: colors.foreground }]}>New Proposal</Text>
                 <Text style={[sh.btnSub, { color: colors.mutedForeground }]}>
@@ -69,20 +84,6 @@ export function NewProjectActionSheet({ visible, onClose }: Props) {
               </View>
             </Pressable>
 
-            {/* Invite client */}
-            <Pressable
-              style={[sh.btn, { borderBottomColor: colors.border }]}
-              onPress={onClose}
-            >
-              <Ionicons name="person-add-outline" size={22} color={colors.mutedForeground} />
-              <View style={sh.btnTextCol}>
-                <Text style={[sh.btnTitle, { color: colors.foreground }]}>New Project</Text>
-                <Text style={[sh.btnSub, { color: colors.mutedForeground }]}>
-                  Create and invite a client
-                </Text>
-              </View>
-            </Pressable>
-
             {/* Cancel */}
             <Pressable style={[sh.cancel, { borderTopColor: colors.border }]} onPress={onClose}>
               <Text style={[sh.cancelText, { color: colors.mutedForeground }]}>Cancel</Text>
@@ -91,7 +92,11 @@ export function NewProjectActionSheet({ visible, onClose }: Props) {
         </Pressable>
       </Modal>
 
-      {/* Child modals — mount outside the action sheet so they outlive it */}
+      {/* Child modals */}
+      <ProjectCreationFlow
+        visible={showProjectFlow}
+        onClose={() => setShowProjectFlow(false)}
+      />
       <CreateProposalModal
         visible={showCreateProposal}
         onClose={() => setShowCreateProposal(false)}

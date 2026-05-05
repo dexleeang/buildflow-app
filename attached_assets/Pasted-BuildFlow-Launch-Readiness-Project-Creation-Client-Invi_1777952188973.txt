@@ -1,0 +1,225 @@
+BuildFlow — Launch Readiness: Project Creation, Client Invites, Payments & Clean Onboarding
+Complete implementation prompt — read everything before writing a single line of code
+
+BEFORE YOU START
+Read these files completely before touching anything:
+
+replit.md
+artifacts/buildflow/context/AuthContext.tsx
+artifacts/buildflow/context/AppDataContext.tsx
+artifacts/buildflow/app/onboarding/index.tsx
+artifacts/buildflow/app/onboarding/signup.tsx
+artifacts/buildflow/app/(tabs)/index.tsx
+artifacts/buildflow/app/(tabs)/projects.tsx
+artifacts/buildflow/app/(tabs)/finance.tsx
+artifacts/api-server/src/routes/index.ts
+
+
+RULES — NON NEGOTIABLE
+
+Complete every phase fully before moving to the next
+Run pnpm run typecheck after every phase — zero errors before continuing
+Never use any as a TypeScript type
+Never hardcode secrets, API keys, or URLs in source files — always use process.env
+Never remove or rename existing context function signatures — only replace internals
+Keep loginAsDemo working behind if (__DEV__) throughout
+Every new screen must handle loading states and empty states gracefully
+Every form must validate inputs before submitting
+Report exactly what was built at the end of each phase
+
+
+PHASE 1 — REMOVE DEMO DATA FOR REAL USERS
+The problem: Right now every new user who signs up sees Riverside Modern Home and Downtown Office Renovation — projects that aren't theirs. Real users must start with a clean empty slate.
+Fix:
+In AppDataContext.tsx, update the initial data loading logic. When the app loads data from the API server:
+
+Demo projects, messages, updates, approvals, invoices, and all other demo data must only appear when the logged in user is one of the three demo accounts (builder-1, contractor-1, client-1)
+Any user who signed up with a real email and real credentials sees zero projects, zero messages, zero invoices on first launch — a completely clean slate
+The demo seed data in the database stays intact for demo purposes but is filtered by userId on every API query so real users never see it
+
+Update every API endpoint from Prompt 1 to filter results strictly by the authenticated userId and role. No query should ever return data belonging to another user.
+Update the builder home screen, contractor home screen, and client home screen to handle the zero-project empty state gracefully. Each role gets a specific empty state:
+Builder empty state — a clean centered card with the BuildFlow logo, the text "Welcome to BuildFlow. Create your first project to get started." and a large orange "Create New Project" button. Nothing else on the screen.
+Contractor empty state — "Welcome to BuildFlow. You haven't been added to any projects yet. Your builder will add you when a project is ready."
+Client empty state — "Welcome to BuildFlow. You haven't been connected to a project yet. Your builder will send you an invite when your project is set up."
+
+PHASE 2 — PROJECT CREATION FLOW
+Build a complete end-to-end flow for a builder to create a real project from scratch. This must work perfectly — it is the single most important flow in the entire app.
+Entry point:
+The "Create New Project" button on the builder empty state AND the "+" button in the Projects tab both open the same full-screen project creation flow.
+The creation flow — 3 steps with a progress indicator at the top (Step 1 of 3, Step 2 of 3, Step 3 of 3):
+Step 1 — Project Details:
+
+Project Name (text, required)
+Project Address (text, required)
+Project Type — pill selector: New Build, Renovation, Addition, Commercial, Other (required)
+Number of Floors — pill selector: 1, 2, 3, 4+ (required)
+Square Footage (numeric, required)
+Estimated Start Date (date picker, required)
+Estimated End Date (date picker, required)
+Project Description (text area, optional, 300 char limit)
+Next button — disabled until all required fields are filled
+
+Step 2 — Invite Your Client:
+
+Section header: "Who is this project for?"
+Client Full Name (text, required)
+Client Email (text, required, must be valid email format)
+Client Phone Number (text, optional)
+A note below the email field: "We'll send your client an invite to view this project in BuildFlow"
+Skip for now — ghost button that bypasses client invite and goes to Step 3 with no client attached
+Next button
+
+Step 3 — Add Contractors:
+
+Section header: "Who's working on this project?"
+A searchable list of existing contractor accounts in the system
+Each contractor shows their name, company name, and a checkbox
+Builder can select multiple contractors
+Also an "Add by email" option — a text input where the builder can type a contractor's email address to invite someone not yet in the system
+Skip for now — ghost button
+"Create Project" button — orange, creates the project and sends all invites
+
+On Create Project:
+
+POST to /projects creating the project in the database with status "planning"
+If a client email was entered, trigger the client invite flow from Phase 3
+If contractor emails were entered, trigger contractor invites from Phase 3
+If existing contractors were selected, add them to the project's contractorIds array
+Navigate to the new project's detail screen
+Show a success toast: "Project created! Invites sent."
+
+After project creation, the builder home screen shows the new project in the project hero card immediately. No refresh required.
+
+PHASE 3 — CLIENT AND CONTRACTOR INVITE SYSTEM
+When a builder creates a project and enters a client or contractor email, the system must actually notify them. Build a real invite system with two methods — email and in-app.
+Install: nodemailer in the api-server package for sending emails.
+Database: Add an invites table to the schema:
+
+id (text, primary key)
+project_id (text)
+project_name (text)
+invited_email (text)
+invited_role (text — "client" or "contractor")
+invited_by_name (text)
+invite_code (text, unique) — a randomly generated 8-character alphanumeric code
+status (text default "pending" — "pending", "accepted", "expired")
+created_at (timestamp default now)
+expires_at (timestamp — 30 days from creation)
+
+Run pnpm --filter @workspace/db run push to apply.
+API endpoint: POST /invites — creates an invite record, generates a unique invite code, sends the invite email, returns the invite record.
+The invite email — send using nodemailer with SMTP credentials from process.env.SMTP_HOST, process.env.SMTP_USER, process.env.SMTP_PASS. The email must look professional:
+Subject: "[Builder Name] has invited you to view your project on BuildFlow"
+Body (HTML email):
+
+BuildFlow logo text at top
+"[Builder Name] has added you to [Project Name] on BuildFlow"
+Project address below
+Their role: "You've been added as: Client" or "You've been added as: Contractor"
+A large prominent button: "View Your Project" linking to a deep link URL: buildflow://invite/[invite_code]
+Below the button: "Don't have BuildFlow yet? Download it free:" with App Store and Google Play text links
+A plain text fallback: "Your invite code is: [invite_code] — enter this in the BuildFlow app to connect to your project"
+Footer: "This invite expires in 30 days."
+
+In the app — invite code entry:
+On the onboarding signup screen, after a new user completes signup, show an optional step: "Have an invite code? Enter it here to connect to your project." A simple text input with a "Connect" button. If they enter a valid non-expired invite code that matches their email, automatically add them to the project in the correct role and navigate them directly to that project. If they skip it, take them to their empty home screen.
+Also add invite code entry in the Profile tab for existing users who received an invite after already signing up.
+API endpoint: POST /invites/accept — validates invite code, checks it matches the user's email, adds the user to the project in the correct role, marks invite as accepted.
+In-app notification for existing users: When a user who already has a BuildFlow account is invited to a project, they receive a push notification: "[Builder Name] has added you to [Project Name]. Tap to view." Tapping navigates directly to the project.
+
+PHASE 4 — STRIPE PAYMENT INTEGRATION
+Clients need to be able to actually pay invoices through the app. This is non-negotiable for a real construction app — builders get paid faster, clients have a clear paper trail.
+Install: stripe in the api-server package.
+Environment variables required: STRIPE_SECRET_KEY (server side only, never exposed to frontend), STRIPE_PUBLISHABLE_KEY (safe to expose to frontend, prefix with EXPO_PUBLIC_).
+Add these to Replit Secrets before running this phase.
+Database: Add a payments table:
+
+id (text, primary key)
+invoice_id (text)
+project_id (text)
+amount (integer — in cents, never dollars)
+currency (text default "usd")
+status (text — "pending", "succeeded", "failed", "refunded")
+stripe_payment_intent_id (text, unique)
+paid_by_user_id (text)
+created_at (timestamp default now)
+paid_at (timestamp nullable)
+
+Run pnpm --filter @workspace/db run push to apply.
+API endpoints:
+POST /payments/create-intent — authenticated, client role only. Accepts { invoiceId }. Finds the invoice, verifies the client has access to it, creates a Stripe PaymentIntent for the outstanding amount (total minus amountPaid, converted to cents). Returns { clientSecret, paymentIntentId, amount }. Never return the Stripe secret key — only the clientSecret from the PaymentIntent.
+POST /payments/confirm — accepts { paymentIntentId, invoiceId }. Verifies the PaymentIntent succeeded with Stripe, updates the invoice status to "paid" and sets amountPaid to the full total, creates a payment record in the payments table, adds an entry to the project audit log: "Invoice [invoiceNumber] paid by [clientName] · $[amount]". Returns the updated invoice.
+GET /payments/:invoiceId — returns payment history for an invoice.
+In the app:
+Replace the current fake "Pay Now" button behavior in finance.tsx. When a client taps "Pay [amount]" or "Pay Now (Overdue)":
+
+Show a payment bottom sheet sliding up from the bottom
+The sheet shows: invoice number, project name, amount due, a clean card input using Stripe's payment sheet
+Use @stripe/stripe-react-native for the native payment UI — install it in the buildflow package
+Call POST /payments/create-intent to get the clientSecret
+Present Stripe's payment sheet with the clientSecret
+On success, call POST /payments/confirm to record the payment
+Update the invoice status in local state immediately to "paid"
+Show a success screen: a green checkmark, "Payment Successful", the amount paid, and a "Done" button
+Builder receives a push notification: "Payment received · [Client Name] paid [amount] for [Invoice Number]"
+
+On the invoice card in the Finance tab, paid invoices show a green "Paid ✓" badge with the payment date. The summary card at the top updates in real time to reflect the new paid amount and reduced outstanding balance.
+Builders and contractors see a "Payment received" entry in the project audit log when a client pays.
+Important Stripe rules:
+
+All payment amounts must be handled in cents (integers) on the server — never floating point dollars
+Never log or store full card numbers anywhere
+The Stripe secret key must never appear in any frontend file
+Test mode only for now — use Stripe test keys so no real money moves during development
+
+
+PHASE 5 — POLISH AND LAUNCH READINESS
+5A — Project switcher stays in sync across all tabs
+Confirm that ActiveProjectContext from the previous prompt set is working. Every tab — Home, Messages, Projects, Schedule, Finance — must show data for the same selected project. If a builder switches projects via the hamburger drawer on the Home tab, all other tabs must immediately reflect that project without requiring a refresh.
+5B — First launch experience
+After a new user completes signup and optionally enters an invite code, show a 3-screen role-specific welcome walkthrough before they see the home screen. Each screen has a simple illustration placeholder (colored rounded rectangle), a title, and one sentence of explanation. Use a dot indicator at the bottom and a Skip button.
+Builder walkthrough: "Create your project" → "Send proposals and get signed" → "Keep clients updated with photos"
+Contractor walkthrough: "See your assigned projects" → "Post daily photo updates" → "Communicate with your builder"
+Client walkthrough: "Track your project progress" → "Approve changes and sign off" → "Pay invoices securely"
+Store a flag in AsyncStorage buildflow_onboarded so the walkthrough only shows once per device.
+5C — Notification inbox
+Add a bell icon to the header of the Home screen for all roles. Tapping it opens a full screen notification history showing all notifications received in the last 30 days in reverse chronological order. Each notification shows: icon matching the type, title, body text, timestamp, and a colored left border (orange for approvals, blue for messages, green for payments, grey for updates). Tapping any notification deep links to the relevant screen. Unread notifications have a slightly lighter background. The bell icon shows a red badge with the count of unread notifications.
+5D — Real project completion flow
+When a builder marks a project as complete from the Project detail screen, show a full screen celebration moment: a large green checkmark animation, "Project Complete!", the project name, start date to end date, and a summary: total phases completed, total invoiced, total paid. Below that two buttons: "Archive Project" and "Request Client Review." The "Request Client Review" button sends the client a push notification asking them to rate the experience (1-5 stars) with an optional comment. Store the review in a reviews table. The builder can see all their reviews on their Profile tab.
+5E — Fix the remaining known bugs
+
+Remove the GreepingHeader dead code function at line 787 of app/(tabs)/index.tsx
+The notification banner for disabled notifications must store a permanent dismissal in AsyncStorage so it never shows again once dismissed
+The Messages compose button must be fully wired up as described in the previous bug fix prompt
+Cap all notification badge counts at 99+ for any count above 99
+
+
+PHASE 6 — FINAL VERIFICATION
+Run all of these checks and fix every failure before marking complete:
+
+pnpm run typecheck — zero errors
+New user flow — sign up as a new builder with a fresh email. Confirm: no demo data visible, empty state shows correctly, Create New Project button is present and works
+Project creation — create a project, enter a client email, confirm invite record is created in the database, confirm invite email is sent (check server logs), confirm invite code is generated
+Client onboarding — sign up as a new client, enter the invite code from step 3, confirm they are automatically added to the project and navigate to the project detail screen
+Two-phone sync — log in as builder, post a daily update. Log in as client. Confirm the update is visible. This is the most important test.
+Payment flow — as client, tap Pay on an invoice. Confirm the Stripe payment sheet appears. Use Stripe test card number 4242 4242 4242 4242, any future expiry, any CVC. Confirm payment succeeds, invoice updates to paid, builder receives notification.
+Confirm STRIPE_SECRET_KEY never appears in any file inside artifacts/buildflow
+Confirm JWT_SECRET never appears in any file in plain text
+Confirm DevRoleSwitcher only renders in __DEV__ mode
+Confirm all empty states render correctly for all three roles with no demo data
+
+Report the result of every check. Fix every failure. Do not mark complete until all 10 pass.
+
+ENVIRONMENT VARIABLES NEEDED BEFORE RUNNING
+Make sure these are all in Replit Secrets before running this prompt:
+
+JWT_SECRET — already added
+EXPO_PUBLIC_API_URL — already added
+STRIPE_SECRET_KEY — get from stripe.com/dashboard, use test mode key starting with sk_test_
+EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY — from same Stripe dashboard, starts with pk_test_
+SMTP_HOST — your email sending service host (e.g. smtp.gmail.com)
+SMTP_USER — your sending email address
+SMTP_PASS — your email app password
+
+If you do not have SMTP credentials yet, use a free service like Resend (resend.com) or Mailtrap (mailtrap.io) for testing. Mailtrap catches all emails in a test inbox without sending real emails — recommended for development.

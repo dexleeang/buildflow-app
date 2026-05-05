@@ -5,6 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 
 const PERM_ASKED_KEY = "@buildflow_notif_asked";
+const BANNER_DISMISSED_KEY = "@buildflow_notif_banner_dismissed";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -32,7 +33,14 @@ export function useNotifications() {
       setPermissionStatus("granted");
       return;
     }
-    const alreadyAsked = await AsyncStorage.getItem(PERM_ASKED_KEY);
+    const [alreadyAsked, dismissed] = await Promise.all([
+      AsyncStorage.getItem(PERM_ASKED_KEY),
+      AsyncStorage.getItem(BANNER_DISMISSED_KEY),
+    ]);
+    if (dismissed === "1") {
+      setPermissionStatus("denied");
+      return;
+    }
     const { status: existing } = await Notifications.getPermissionsAsync();
     if (existing === "granted") {
       setPermissionStatus("granted");
@@ -80,10 +88,15 @@ export function useNotifications() {
     } catch (_) {}
   }
 
+  async function dismissBanner() {
+    setShowBanner(false);
+    await AsyncStorage.setItem(BANNER_DISMISSED_KEY, "1");
+  }
+
   return {
     permissionStatus,
     showBanner,
-    dismissBanner: () => setShowBanner(false),
+    dismissBanner,
     scheduleNotification,
   };
 }
