@@ -12,10 +12,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
-import { useAuth, type UserRole } from "@/context/AuthContext";
+import { useAuth, isDemoUser, type UserRole } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
-
-const DEMO_IDS = ["builder-1", "contractor-1", "client-1"];
 
 const ROLE_COLORS: Record<UserRole, string> = {
   builder: "#3b82f6",
@@ -40,7 +38,7 @@ export default function ProfileScreen() {
 
   if (!user) return null;
 
-  const isDemoUser = DEMO_IDS.includes(user.id);
+  const isDemo = isDemoUser(user);
   const roleColor = ROLE_COLORS[user.role] ?? "#f97316";
 
   const allProjects = getUserProjects(user.id, user.role);
@@ -62,17 +60,21 @@ export default function ProfileScreen() {
   const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
 
   const handleLogout = () => {
-    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Sign Out",
-        style: "destructive",
-        onPress: async () => {
-          await logout();
-          router.replace("/onboarding");
+    Alert.alert(
+      "Sign Out",
+      `Are you sure you want to sign out of ${user.fullName}?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Sign Out",
+          style: "destructive",
+          onPress: async () => {
+            await logout();
+            router.replace("/onboarding");
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   const handleSwitchDemo = async (role: UserRole) => {
@@ -89,8 +91,8 @@ export default function ProfileScreen() {
       contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
       showsVerticalScrollIndicator={false}
     >
-      {/* Demo mode banner — subtle notification card */}
-      {isDemoUser && (
+      {/* Demo mode banner — only visible for demo accounts, never for real users */}
+      {isDemo && (
         <View style={s.demoBanner}>
           <View style={s.demoBannerLeft}>
             <Ionicons name="information-circle" size={18} color="#FF6B35" />
@@ -264,8 +266,8 @@ export default function ProfileScreen() {
           <Text style={s.signOutText}>Sign Out</Text>
         </Pressable>
 
-        {/* Dev-only role switcher */}
-        {__DEV__ && (
+        {/* Dev-only role switcher — only visible for demo sessions, never for real users */}
+        {__DEV__ && isDemo && (
           <View style={s.devSection}>
             <Text style={[s.sectionLabel, { color: "#64748b" }]}>SWITCH DEMO ROLE</Text>
             <View style={s.devPills}>

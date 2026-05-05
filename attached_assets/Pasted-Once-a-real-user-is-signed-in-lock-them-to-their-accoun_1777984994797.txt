@@ -1,0 +1,67 @@
+Once a real user is signed in, lock them to their account. Remove all demo switching and dev tools from their session.
+Read these files before touching anything:
+artifacts/buildflow/context/AuthContext.tsx
+artifacts/buildflow/app/(tabs)/profile.tsx
+artifacts/buildflow/components/DevRoleSwitcher.tsx
+artifacts/buildflow/app/_layout.tsx
+artifacts/buildflow/app/onboarding/index.tsx
+The core rule to implement everywhere:
+A "real user" is any logged in user whose id does NOT start with "builder-1", "contractor-1", or "client-1". A "demo user" is one of those three accounts. This distinction must be checked consistently across the entire app using a single helper function.
+In context/AuthContext.tsx add and export this helper:
+typescript
+export function isDemoUser(user: User | null): boolean {
+  if (!user) return false;
+  return ["builder-1", "contractor-1", "client-1"].includes(user.id);
+}
+Import and use this function everywhere instead of duplicating the check.
+Fix 1 — DevRoleSwitcher hidden for real users permanently
+In components/DevRoleSwitcher.tsx, the switcher currently shows in __DEV__ mode for all users. Change the condition so it only renders when BOTH conditions are true: __DEV__ is true AND isDemoUser(user) is true. A real signed-in user must never see the role switcher even in development mode.
+Fix 2 — Profile tab demo banner and switch buttons hidden for real users
+In app/(tabs)/profile.tsx:
+The "Demo Mode" banner at the top must only show when isDemoUser(user) is true. Real users never see it.
+The "Switch Demo Role" pill buttons at the bottom must only show when isDemoUser(user) is true. Real users never see them.
+For real users, the profile tab shows only their actual account information — name, email, phone, role badge, company name, sign out button, and archived projects. Nothing else.
+Fix 3 — Onboarding screen blocks access for real signed-in users
+In app/_layout.tsx, strengthen the auth redirect guard:
+If user is not null AND isDemoUser(user) is false (meaning they are a real signed-in user), redirect any attempt to visit /onboarding, /onboarding/signup, or /onboarding/login back to /(tabs) immediately using router.replace("/(tabs)").
+Demo users are still allowed to visit the signup screen so they can create a real account.
+Real users cannot reach the onboarding screens at all until they sign out.
+Fix 4 — No demo login available once a real user exists in the session
+In context/AuthContext.tsx, update loginAsDemo to check if a real user is already logged in before allowing demo login:
+typescript
+const loginAsDemo = useCallback(async (role: UserRole) => {
+  if (__DEV__ && !user) {
+    // only allow demo login if no user is currently logged in
+    await login(emailMap[role], "demo1234");
+  } else if (user && !isDemoUser(user)) {
+    // real user is logged in — do nothing, ignore the call
+    return;
+  } else if (__DEV__) {
+    await login(emailMap[role], "demo1234");
+  }
+}, [login, user]);
+Fix 5 — Sign out is the only way to switch accounts
+In app/(tabs)/profile.tsx, make the Sign Out button the only account-switching mechanism for real users. The button must:
+Show a confirmation Alert before signing out: "Sign Out — Are you sure you want to sign out of [user's full name]?" with Cancel and Sign Out buttons
+On confirm: call logout(), clear all AsyncStorage keys (buildflow_jwt, buildflow_onboarded, @buildflow_thread_read, @buildflow_approval_viewed, @buildflow_archived, @buildflow_quote_presets)
+After logout completes: navigate to /onboarding using router.replace("/onboarding")
+On the onboarding screen after logout, the demo role cards are available again for a new demo session, and the Sign Up / Log In buttons are available for a different real account
+Fix 6 — Session persistence across app restarts
+In context/AuthContext.tsx, on app startup when a valid JWT is found and /auth/me returns a real user, that user must stay logged in regardless of what screen the app was on when it closed. The app must resume exactly where the user left off — on the same tab, not kicked back to onboarding.
+If the JWT is expired or invalid, clear it and send to onboarding. If the JWT is valid, skip onboarding entirely and go straight to /(tabs).
+After all fixes, test these exact scenarios:
+Scenario 1 — Real user stays locked in:
+Sign up as a real builder
+Close and reopen the app — still logged in as that builder, no demo options visible
+Try navigating to /onboarding manually — redirected back to home tab
+Profile tab shows no demo banner, no role switcher, just their real account info
+Sign Out button shows confirmation dialog — confirm — lands on onboarding
+Scenario 2 — Demo user can upgrade:
+Tap Builder demo card on onboarding — logged in as demo builder
+Profile tab shows Demo Mode banner and Switch Role pills
+Tap Sign Up from the banner — reaches signup form with Builder pre-selected
+Complete real signup — now a real user, demo banner gone, role switcher gone
+Scenario 3 — Dev mode switcher only for demo sessions:
+In dev mode, log in as demo client — DevRoleSwitcher floating button visible
+Sign up as real user — DevRoleSwitcher floating button gone entirely
+Run pnpm run typecheck and fix all TypeScript errors before finishing.

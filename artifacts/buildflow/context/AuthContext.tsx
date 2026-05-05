@@ -41,6 +41,17 @@ export interface SignupData {
   inviteCode?: string;
 }
 
+const DEMO_IDS = ["builder-1", "contractor-1", "client-1"] as const;
+
+/**
+ * Returns true if the user is one of the three seeded demo accounts.
+ * Use this everywhere instead of duplicating the ID check.
+ */
+export function isDemoUser(user: User | null): boolean {
+  if (!user) return false;
+  return (DEMO_IDS as readonly string[]).includes(user.id);
+}
+
 const ALL_STORAGE_KEYS = [
   "buildflow_jwt",
   "buildflow_data_version",
@@ -50,6 +61,7 @@ const ALL_STORAGE_KEYS = [
   "@buildflow_thread_read",
   "@buildflow_approval_viewed",
   "@buildflow_archived",
+  "@buildflow_quote_presets",
 ];
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -58,6 +70,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Restore session on startup — if JWT is valid, the user stays logged in.
+  // If JWT is expired/invalid, it's cleared and the auth guard sends them to onboarding.
   useEffect(() => {
     (async () => {
       try {
@@ -106,6 +120,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginAsDemo = useCallback(
     async (role: UserRole) => {
+      // Block demo login if a real (non-demo) user is currently signed in
+      if (user && !isDemoUser(user)) return;
+
       const emailMap: Record<UserRole, string> = {
         builder:    "marcus@riveraconstruction.com",
         contractor: "sarah@chenplumbing.com",
@@ -113,7 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
       await login(emailMap[role], "demo1234");
     },
-    [login]
+    [login, user]
   );
 
   const logout = useCallback(async () => {

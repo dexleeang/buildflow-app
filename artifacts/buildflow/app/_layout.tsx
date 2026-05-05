@@ -15,7 +15,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { AuthProvider, useAuth, isDemoUser } from "@/context/AuthContext";
 import { AppDataProvider } from "@/context/AppDataContext";
 import { ActiveProjectProvider } from "@/context/ActiveProjectContext";
 import { VoiceAssistantProvider } from "@/context/VoiceAssistantContext";
@@ -27,8 +27,6 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
-const DEMO_IDS = ["builder-1", "contractor-1", "client-1"];
-
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
@@ -37,15 +35,21 @@ function RootLayoutNav() {
   // Auth-based routing guard
   useEffect(() => {
     if (isLoading) return;
+
     const inOnboarding = segments[0] === "onboarding";
     const onSignupPage = segments[0] === "onboarding" && segments[1] === "signup";
-    const isDemo = user ? DEMO_IDS.includes(user.id) : false;
+    const isDemo = isDemoUser(user);
 
     if (!user && !inOnboarding) {
+      // Unauthenticated — must be on onboarding
       router.replace("/onboarding");
-    } else if (user && inOnboarding && !(isDemo && onSignupPage)) {
-      // Demo users are allowed to navigate to /onboarding/signup to create a real account
-      router.replace("/(tabs)");
+    } else if (user && inOnboarding) {
+      // Authenticated user on an onboarding screen:
+      // Real users → always redirect to tabs (they cannot access onboarding at all)
+      // Demo users → only allowed on /onboarding/signup to upgrade to a real account
+      if (!isDemo || !onSignupPage) {
+        router.replace("/(tabs)");
+      }
     }
   }, [user, isLoading, segments]);
 

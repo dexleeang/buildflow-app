@@ -7,19 +7,21 @@ import {
   Text,
   View,
 } from "react-native";
-import { useAuth, type UserRole } from "@/context/AuthContext";
+import { useAuth, isDemoUser, type UserRole } from "@/context/AuthContext";
 
-const ROLES: { role: UserRole; label: string; color: string; initial: string }[] = [
-  { role: "client", label: "Client", color: "#f97316", initial: "C" },
-  { role: "builder", label: "Builder", color: "#3b82f6", initial: "B" },
-  { role: "contractor", label: "Contractor", color: "#0ea5e9", initial: "K" },
+const ROLES: { role: UserRole; label: string; color: string }[] = [
+  { role: "client",     label: "Client",     color: "#f97316" },
+  { role: "builder",    label: "Builder",    color: "#3b82f6" },
+  { role: "contractor", label: "Contractor", color: "#0ea5e9" },
 ];
 
 export function DevRoleSwitcher() {
   const { user, loginAsDemo } = useAuth();
   const [expanded, setExpanded] = useState(false);
 
+  // Only show in development AND only for demo sessions — never for real users
   if (!__DEV__) return null;
+  if (!isDemoUser(user)) return null;
 
   return (
     <View style={[styles.container, { pointerEvents: "box-none" }]}>
@@ -61,10 +63,7 @@ export function DevRoleSwitcher() {
       )}
 
       <Pressable
-        style={({ pressed }) => [
-          styles.fab,
-          { opacity: pressed ? 0.85 : 1 },
-        ]}
+        style={({ pressed }) => [styles.fab, { opacity: pressed ? 0.85 : 1 }]}
         onPress={() => setExpanded((v) => !v)}
       >
         <Text style={styles.fabIcon}>{expanded ? "✕" : "🛠"}</Text>
@@ -92,9 +91,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 8,
   },
-  fabIcon: {
-    fontSize: 18,
-  },
+  fabIcon: { fontSize: 18 },
   panel: {
     backgroundColor: "#0f172a",
     borderRadius: 14,
@@ -110,10 +107,7 @@ const styles = StyleSheet.create({
     color: "#64748b",
     letterSpacing: 0.5,
   },
-  roleRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
+  roleRow: { flexDirection: "row", gap: 6 },
   roleBtn: {
     flex: 1,
     flexDirection: "row",
