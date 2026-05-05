@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,7 +11,6 @@ import {
   TextInput,
   View,
   ActivityIndicator,
-  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -87,6 +88,7 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [loading, setLoading] = useState(false);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [inviteEmailFailed, setInviteEmailFailed] = useState(false);
   const [showTypeSheet, setShowTypeSheet] = useState(false);
   const [showStageSheet, setShowStageSheet] = useState(false);
   const [createdProjectId, setCreatedProjectId] = useState<string | null>(null);
@@ -99,6 +101,7 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
     setStep(1);
     setForm(INITIAL_FORM);
     setInviteCode(null);
+    setInviteEmailFailed(false);
     setCreatedProjectId(null);
     onClose();
   }
@@ -135,8 +138,14 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
         try {
           const code = await sendClientInvite(project.id, form.clientEmail.trim());
           setInviteCode(code);
+          setInviteEmailFailed(false);
         } catch {
-          // Invite failed silently — user can invite later
+          setInviteEmailFailed(true);
+          Alert.alert(
+            "Project Created",
+            "Your project was created successfully!\n\nThe client invite email could not be sent — you can share the invite code manually from the project settings.",
+            [{ text: "OK" }],
+          );
         }
       }
 
@@ -150,13 +159,13 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
   }
 
   async function sendClientInvite(projectId: string, email: string): Promise<string> {
-    const { apiFetch } = await import("@/lib/api");
+    const { apiFetch, safeJson } = await import("@/lib/api");
     const res = await apiFetch("/invites", {
       method: "POST",
       body: JSON.stringify({ projectId, role: "client", email }),
     });
+    const data = await safeJson<{ code: string }>(res);
     if (!res.ok) throw new Error("Failed to create invite");
-    const data = await res.json() as { code: string };
     return data.code;
   }
 
@@ -165,229 +174,249 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
   return (
     <>
       <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
-        <View style={[styles.container, { backgroundColor: colors.background }]}>
-          {/* Header */}
-          <View style={[styles.header, { backgroundColor: colors.navBackground, paddingTop: paddingTop + 8 }]}>
-            <Pressable onPress={handleClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={colors.mutedForeground} />
-            </Pressable>
-            <Text style={[styles.headerTitle, { color: colors.foreground }]}>
-              {step === 1 ? "Project Details" : step === 2 ? "Invite Client" : "Project Created!"}
-            </Text>
-            <View style={{ width: 22 }} />
-          </View>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          keyboardVerticalOffset={100}
+        >
+          <View style={[styles.container, { backgroundColor: colors.background }]}>
+            {/* Header */}
+            <View style={[styles.header, { backgroundColor: colors.navBackground, paddingTop: paddingTop + 8 }]}>
+              <Pressable onPress={handleClose} hitSlop={8}>
+                <Ionicons name="close" size={22} color={colors.mutedForeground} />
+              </Pressable>
+              <Text style={[styles.headerTitle, { color: colors.foreground }]}>
+                {step === 1 ? "Project Details" : step === 2 ? "Invite Client" : "Project Created!"}
+              </Text>
+              <View style={{ width: 22 }} />
+            </View>
 
-          {/* Step indicator */}
-          <View style={[styles.stepBar, { backgroundColor: colors.navBackground }]}>
-            {([1, 2, 3] as Step[]).map((s) => (
-              <View
-                key={s}
-                style={[
-                  styles.stepDot,
-                  {
-                    backgroundColor: s <= step ? "#f97316" : colors.muted,
-                    width: s === step ? 24 : 8,
-                  },
-                ]}
-              />
-            ))}
-          </View>
-
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 120 }]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            {/* STEP 1 — Project Details */}
-            {step === 1 && (
-              <View style={styles.stepContent}>
-                <Text style={[styles.stepTitle, { color: colors.foreground }]}>Tell us about the project</Text>
-                <Text style={[styles.stepSub, { color: colors.mutedForeground }]}>Basic info to get your project started</Text>
-
-                <FieldLabel label="Project Name" required />
-                <TextInput
-                  style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                  value={form.name}
-                  onChangeText={(v) => updateForm("name", v)}
-                  placeholder="e.g. Thompson Residence Build"
-                  placeholderTextColor={colors.mutedForeground}
+            {/* Step indicator */}
+            <View style={[styles.stepBar, { backgroundColor: colors.navBackground }]}>
+              {([1, 2, 3] as Step[]).map((s) => (
+                <View
+                  key={s}
+                  style={[
+                    styles.stepDot,
+                    {
+                      backgroundColor: s <= step ? "#f97316" : colors.muted,
+                      width: s === step ? 24 : 8,
+                    },
+                  ]}
                 />
+              ))}
+            </View>
 
-                <FieldLabel label="Project Address" required />
-                <TextInput
-                  style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                  value={form.address}
-                  onChangeText={(v) => updateForm("address", v)}
-                  placeholder="123 Main St, Austin TX 78701"
-                  placeholderTextColor={colors.mutedForeground}
-                />
+            <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 120 }]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              nestedScrollEnabled
+            >
+              {/* STEP 1 — Project Details */}
+              {step === 1 && (
+                <View style={styles.stepContent}>
+                  <Text style={[styles.stepTitle, { color: colors.foreground }]}>Tell us about the project</Text>
+                  <Text style={[styles.stepSub, { color: colors.mutedForeground }]}>Basic info to get your project started</Text>
 
-                <FieldLabel label="Project Type" />
-                <Pressable
-                  style={[styles.input, styles.selectInput, { backgroundColor: colors.card, borderColor: colors.border }]}
-                  onPress={() => setShowTypeSheet(true)}
-                >
-                  <Text style={[styles.selectText, { color: form.projectType ? colors.foreground : colors.mutedForeground }]}>
-                    {form.projectType || "Select type…"}
+                  <FieldLabel label="Project Name" required />
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                    value={form.name}
+                    onChangeText={(v) => updateForm("name", v)}
+                    placeholder="e.g. Thompson Residence Build"
+                    placeholderTextColor={colors.mutedForeground}
+                  />
+
+                  <FieldLabel label="Project Address" required />
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                    value={form.address}
+                    onChangeText={(v) => updateForm("address", v)}
+                    placeholder="123 Main St, Austin TX 78701"
+                    placeholderTextColor={colors.mutedForeground}
+                  />
+
+                  <FieldLabel label="Project Type" />
+                  <Pressable
+                    style={[styles.input, styles.selectInput, { backgroundColor: colors.card, borderColor: colors.border }]}
+                    onPress={() => setShowTypeSheet(true)}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <Text style={[styles.selectText, { color: form.projectType ? colors.foreground : colors.mutedForeground }]}>
+                      {form.projectType || "Select type…"}
+                    </Text>
+                    <Ionicons name="chevron-down" size={16} color={colors.mutedForeground} />
+                  </Pressable>
+
+                  <View style={styles.row}>
+                    <View style={{ flex: 1 }}>
+                      <FieldLabel label="Sq. Footage" />
+                      <TextInput
+                        style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                        value={form.squareFootage}
+                        onChangeText={(v) => updateForm("squareFootage", v.replace(/\D/g, ""))}
+                        placeholder="2500"
+                        placeholderTextColor={colors.mutedForeground}
+                        keyboardType="number-pad"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <FieldLabel label="Floors" />
+                      <TextInput
+                        style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                        value={form.floors}
+                        onChangeText={(v) => updateForm("floors", v.replace(/\D/g, ""))}
+                        placeholder="2"
+                        placeholderTextColor={colors.mutedForeground}
+                        keyboardType="number-pad"
+                      />
+                    </View>
+                  </View>
+
+                  <FieldLabel label="Current Stage" />
+                  <Pressable
+                    style={[styles.input, styles.selectInput, { backgroundColor: colors.card, borderColor: colors.border }]}
+                    onPress={() => setShowStageSheet(true)}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <Text style={[styles.selectText, { color: colors.foreground }]}>
+                      {form.stage}
+                    </Text>
+                    <Ionicons name="chevron-down" size={16} color={colors.mutedForeground} />
+                  </Pressable>
+
+                  <View style={styles.row}>
+                    <View style={{ flex: 1 }}>
+                      <FieldLabel label="Start Date" required />
+                      <TextInput
+                        style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                        value={form.startDate}
+                        onChangeText={(v) => updateForm("startDate", v)}
+                        placeholder="YYYY-MM-DD"
+                        placeholderTextColor={colors.mutedForeground}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <FieldLabel label="Target End Date" required />
+                      <TextInput
+                        style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                        value={form.estimatedEndDate}
+                        onChangeText={(v) => updateForm("estimatedEndDate", v)}
+                        placeholder="YYYY-MM-DD"
+                        placeholderTextColor={colors.mutedForeground}
+                      />
+                    </View>
+                  </View>
+
+                  <FieldLabel label="Description" />
+                  <TextInput
+                    style={[styles.input, styles.textArea, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                    value={form.description}
+                    onChangeText={(v) => updateForm("description", v)}
+                    placeholder="Brief overview of the project scope…"
+                    placeholderTextColor={colors.mutedForeground}
+                    multiline
+                    numberOfLines={3}
+                    textAlignVertical="top"
+                  />
+                </View>
+              )}
+
+              {/* STEP 2 — Client Invite */}
+              {step === 2 && (
+                <View style={styles.stepContent}>
+                  <Text style={[styles.stepTitle, { color: colors.foreground }]}>Invite your client</Text>
+                  <Text style={[styles.stepSub, { color: colors.mutedForeground }]}>
+                    Enter their email and we'll send a unique invite code. You can also skip this and invite them later.
                   </Text>
-                  <Ionicons name="chevron-down" size={16} color={colors.mutedForeground} />
-                </Pressable>
 
-                <View style={styles.row}>
-                  <View style={{ flex: 1 }}>
-                    <FieldLabel label="Sq. Footage" />
-                    <TextInput
-                      style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                      value={form.squareFootage}
-                      onChangeText={(v) => updateForm("squareFootage", v.replace(/\D/g, ""))}
-                      placeholder="2500"
-                      placeholderTextColor={colors.mutedForeground}
-                      keyboardType="number-pad"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <FieldLabel label="Floors" />
-                    <TextInput
-                      style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                      value={form.floors}
-                      onChangeText={(v) => updateForm("floors", v.replace(/\D/g, ""))}
-                      placeholder="2"
-                      placeholderTextColor={colors.mutedForeground}
-                      keyboardType="number-pad"
-                    />
-                  </View>
-                </View>
-
-                <FieldLabel label="Current Stage" />
-                <Pressable
-                  style={[styles.input, styles.selectInput, { backgroundColor: colors.card, borderColor: colors.border }]}
-                  onPress={() => setShowStageSheet(true)}
-                >
-                  <Text style={[styles.selectText, { color: colors.foreground }]}>
-                    {form.stage}
-                  </Text>
-                  <Ionicons name="chevron-down" size={16} color={colors.mutedForeground} />
-                </Pressable>
-
-                <View style={styles.row}>
-                  <View style={{ flex: 1 }}>
-                    <FieldLabel label="Start Date" required />
-                    <TextInput
-                      style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                      value={form.startDate}
-                      onChangeText={(v) => updateForm("startDate", v)}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={colors.mutedForeground}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <FieldLabel label="Target End Date" required />
-                    <TextInput
-                      style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                      value={form.estimatedEndDate}
-                      onChangeText={(v) => updateForm("estimatedEndDate", v)}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={colors.mutedForeground}
-                    />
-                  </View>
-                </View>
-
-                <FieldLabel label="Description" />
-                <TextInput
-                  style={[styles.input, styles.textArea, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                  value={form.description}
-                  onChangeText={(v) => updateForm("description", v)}
-                  placeholder="Brief overview of the project scope…"
-                  placeholderTextColor={colors.mutedForeground}
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                />
-              </View>
-            )}
-
-            {/* STEP 2 — Client Invite */}
-            {step === 2 && (
-              <View style={styles.stepContent}>
-                <Text style={[styles.stepTitle, { color: colors.foreground }]}>Invite your client</Text>
-                <Text style={[styles.stepSub, { color: colors.mutedForeground }]}>
-                  Enter their email and we'll send a unique invite code. You can also skip this and invite them later.
-                </Text>
-
-                <View style={[styles.infoBox, { backgroundColor: colors.card, borderColor: "#f97316" + "40" }]}>
-                  <Ionicons name="information-circle-outline" size={18} color="#f97316" />
-                  <Text style={[styles.infoText, { color: colors.mutedForeground }]}>
-                    Your client will receive an email with a code they enter during signup to auto-join this project.
-                  </Text>
-                </View>
-
-                <FieldLabel label="Client Name" />
-                <TextInput
-                  style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                  value={form.clientName}
-                  onChangeText={(v) => updateForm("clientName", v)}
-                  placeholder="Jane Thompson"
-                  placeholderTextColor={colors.mutedForeground}
-                />
-
-                <FieldLabel label="Client Email" />
-                <TextInput
-                  style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
-                  value={form.clientEmail}
-                  onChangeText={(v) => updateForm("clientEmail", v)}
-                  placeholder="client@email.com"
-                  placeholderTextColor={colors.mutedForeground}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                />
-
-                <Text style={[styles.skipHint, { color: colors.mutedForeground }]}>
-                  Leave blank to skip — you can invite your client from the project settings later.
-                </Text>
-              </View>
-            )}
-
-            {/* STEP 3 — Success */}
-            {step === 3 && (
-              <View style={styles.stepContent}>
-                <View style={styles.successIcon}>
-                  <Ionicons name="checkmark-circle" size={72} color="#22c55e" />
-                </View>
-                <Text style={[styles.stepTitle, { color: colors.foreground, textAlign: "center" }]}>
-                  Project Created!
-                </Text>
-                <Text style={[styles.stepSub, { color: colors.mutedForeground, textAlign: "center" }]}>
-                  {form.name} is ready. Start adding your team, schedule, and documents.
-                </Text>
-
-                {inviteCode && (
-                  <View style={[styles.codeBox, { backgroundColor: colors.card, borderColor: "#f97316" + "50" }]}>
-                    <Text style={[styles.codeLabel, { color: colors.mutedForeground }]}>CLIENT INVITE CODE</Text>
-                    <Text style={styles.codeValue}>{inviteCode}</Text>
-                    <Text style={[styles.codeHint, { color: colors.mutedForeground }]}>
-                      {form.clientEmail
-                        ? `Sent to ${form.clientEmail}. They enter this code during signup.`
-                        : "Share this code with your client to let them join."}
+                  <View style={[styles.infoBox, { backgroundColor: colors.card, borderColor: "#f97316" + "40" }]}>
+                    <Ionicons name="information-circle-outline" size={18} color="#f97316" />
+                    <Text style={[styles.infoText, { color: colors.mutedForeground }]}>
+                      Your client will receive an email with a code they enter during signup to auto-join this project.
                     </Text>
                   </View>
-                )}
 
-                {!inviteCode && form.clientEmail && (
-                  <View style={[styles.codeBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <Text style={[styles.codeHint, { color: colors.mutedForeground }]}>
-                      Project created. Invite your client from the project settings when ready.
-                    </Text>
+                  <FieldLabel label="Client Name" />
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                    value={form.clientName}
+                    onChangeText={(v) => updateForm("clientName", v)}
+                    placeholder="Jane Thompson"
+                    placeholderTextColor={colors.mutedForeground}
+                  />
+
+                  <FieldLabel label="Client Email" />
+                  <TextInput
+                    style={[styles.input, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                    value={form.clientEmail}
+                    onChangeText={(v) => updateForm("clientEmail", v)}
+                    placeholder="client@email.com"
+                    placeholderTextColor={colors.mutedForeground}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                  />
+
+                  <Text style={[styles.skipHint, { color: colors.mutedForeground }]}>
+                    Leave blank to skip — you can invite your client from the project settings later.
+                  </Text>
+                </View>
+              )}
+
+              {/* STEP 3 — Success */}
+              {step === 3 && (
+                <View style={styles.stepContent}>
+                  <View style={styles.successIcon}>
+                    <Ionicons name="checkmark-circle" size={72} color="#22c55e" />
                   </View>
-                )}
-              </View>
-            )}
-          </ScrollView>
+                  <Text style={[styles.stepTitle, { color: colors.foreground, textAlign: "center" }]}>
+                    Project Created!
+                  </Text>
+                  <Text style={[styles.stepSub, { color: colors.mutedForeground, textAlign: "center" }]}>
+                    {form.name} is ready. Start adding your team, schedule, and documents.
+                  </Text>
 
-          {/* Footer buttons */}
-          <View style={[styles.footer, { borderTopColor: colors.border, paddingBottom: insets.bottom + 16 }]}>
-            {step === 1 && (
-              <>
+                  {/* Invite code box — shown when email was sent successfully */}
+                  {inviteCode && !inviteEmailFailed && (
+                    <View style={[styles.codeBox, { backgroundColor: colors.card, borderColor: "#f97316" + "50" }]}>
+                      <Text style={[styles.codeLabel, { color: colors.mutedForeground }]}>CLIENT INVITE CODE</Text>
+                      <Text style={styles.codeValue}>{inviteCode}</Text>
+                      <Text style={[styles.codeHint, { color: colors.mutedForeground }]}>
+                        {form.clientEmail
+                          ? `Sent to ${form.clientEmail}. They enter this code during signup.`
+                          : "Share this code with your client to let them join."}
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Invite email failed — show manual sharing guidance */}
+                  {inviteEmailFailed && (
+                    <View style={[styles.codeBox, { backgroundColor: colors.card, borderColor: "#f59e0b50" }]}>
+                      <Ionicons name="mail-unread-outline" size={28} color="#f59e0b" />
+                      <Text style={[styles.codeLabel, { color: "#f59e0b" }]}>EMAIL NOT SENT</Text>
+                      <Text style={[styles.codeHint, { color: colors.mutedForeground }]}>
+                        The invite email could not be sent. You can share the invite code manually from the project settings once the project is open.
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* No email provided */}
+                  {!inviteCode && !inviteEmailFailed && form.clientEmail && (
+                    <View style={[styles.codeBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                      <Text style={[styles.codeHint, { color: colors.mutedForeground }]}>
+                        Project created. Invite your client from the project settings when ready.
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+            </ScrollView>
+
+            {/* Footer buttons */}
+            <View style={[styles.footer, { borderTopColor: colors.border, paddingBottom: insets.bottom + 16 }]}>
+              {step === 1 && (
                 <Pressable
                   style={({ pressed }) => [styles.btnPrimary, { opacity: pressed ? 0.85 : 1 }]}
                   onPress={() => { if (validateStep1()) setStep(2); }}
@@ -395,69 +424,73 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
                   <Text style={styles.btnPrimaryText}>Continue</Text>
                   <Ionicons name="arrow-forward" size={16} color="#fff" />
                 </Pressable>
-              </>
-            )}
-            {step === 2 && (
-              <View style={styles.footerRow}>
+              )}
+              {step === 2 && (
+                <View style={styles.footerRow}>
+                  <Pressable
+                    style={({ pressed }) => [styles.btnSecondary, { borderColor: colors.border, opacity: pressed ? 0.75 : 1 }]}
+                    onPress={() => setStep(1)}
+                  >
+                    <Ionicons name="arrow-back" size={16} color={colors.mutedForeground} />
+                    <Text style={[styles.btnSecondaryText, { color: colors.mutedForeground }]}>Back</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [styles.btnPrimary, { flex: 1, opacity: pressed || loading ? 0.85 : 1 }]}
+                    onPress={handleCreateProject}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <ActivityIndicator color="#fff" size="small" />
+                    ) : (
+                      <>
+                        <Text style={styles.btnPrimaryText}>Create Project</Text>
+                        <Ionicons name="checkmark" size={16} color="#fff" />
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              )}
+              {step === 3 && (
                 <Pressable
-                  style={({ pressed }) => [styles.btnSecondary, { borderColor: colors.border, opacity: pressed ? 0.75 : 1 }]}
-                  onPress={() => setStep(1)}
+                  style={({ pressed }) => [styles.btnPrimary, { opacity: pressed ? 0.85 : 1 }]}
+                  onPress={handleClose}
                 >
-                  <Ionicons name="arrow-back" size={16} color={colors.mutedForeground} />
-                  <Text style={[styles.btnSecondaryText, { color: colors.mutedForeground }]}>Back</Text>
+                  <Text style={styles.btnPrimaryText}>View My Projects</Text>
+                  <Ionicons name="arrow-forward" size={16} color="#fff" />
                 </Pressable>
-                <Pressable
-                  style={({ pressed }) => [styles.btnPrimary, { flex: 1, opacity: pressed || loading ? 0.85 : 1 }]}
-                  onPress={handleCreateProject}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator color="#fff" size="small" />
-                  ) : (
-                    <>
-                      <Text style={styles.btnPrimaryText}>Create Project</Text>
-                      <Ionicons name="checkmark" size={16} color="#fff" />
-                    </>
-                  )}
-                </Pressable>
-              </View>
-            )}
-            {step === 3 && (
-              <Pressable
-                style={({ pressed }) => [styles.btnPrimary, { opacity: pressed ? 0.85 : 1 }]}
-                onPress={handleClose}
-              >
-                <Text style={styles.btnPrimaryText}>View My Projects</Text>
-                <Ionicons name="arrow-forward" size={16} color="#fff" />
-              </Pressable>
-            )}
+              )}
+            </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
-      {/* Project Type picker */}
+      {/* Project Type picker — separated backdrop + sheet so inner taps work correctly */}
       <Modal
         visible={showTypeSheet}
         transparent
         animationType="slide"
         onRequestClose={() => setShowTypeSheet(false)}
       >
-        <Pressable style={styles.sheetOverlay} onPress={() => setShowTypeSheet(false)}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setShowTypeSheet(false)} />
           <View style={[styles.sheet, { backgroundColor: colors.navBackground }]}>
             <View style={styles.sheetHandle} />
             <Text style={[styles.sheetTitle, { color: colors.foreground }]}>Project Type</Text>
-            {PROJECT_TYPES.map((t) => (
-              <Pressable
-                key={t}
-                style={[styles.sheetRow, { borderBottomColor: colors.border }]}
-                onPress={() => { updateForm("projectType", t); setShowTypeSheet(false); }}
-              >
-                <Text style={[styles.sheetRowText, { color: colors.foreground }]}>{t}</Text>
-                {form.projectType === t && <Ionicons name="checkmark" size={18} color="#f97316" />}
-              </Pressable>
-            ))}
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {PROJECT_TYPES.map((t) => (
+                <Pressable
+                  key={t}
+                  style={[styles.sheetRow, { borderBottomColor: colors.border }]}
+                  onPress={() => { updateForm("projectType", t); setShowTypeSheet(false); }}
+                  hitSlop={{ top: 4, bottom: 4 }}
+                >
+                  <Text style={[styles.sheetRowText, { color: colors.foreground }]}>{t}</Text>
+                  {form.projectType === t && <Ionicons name="checkmark" size={18} color="#f97316" />}
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
-        </Pressable>
+        </View>
       </Modal>
 
       {/* Stage picker */}
@@ -467,16 +500,18 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
         animationType="slide"
         onRequestClose={() => setShowStageSheet(false)}
       >
-        <Pressable style={styles.sheetOverlay} onPress={() => setShowStageSheet(false)}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setShowStageSheet(false)} />
           <View style={[styles.sheet, { backgroundColor: colors.navBackground }]}>
             <View style={styles.sheetHandle} />
             <Text style={[styles.sheetTitle, { color: colors.foreground }]}>Current Stage</Text>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} nestedScrollEnabled>
               {STAGES.map((s) => (
                 <Pressable
                   key={s}
                   style={[styles.sheetRow, { borderBottomColor: colors.border }]}
                   onPress={() => { updateForm("stage", s); setShowStageSheet(false); }}
+                  hitSlop={{ top: 4, bottom: 4 }}
                 >
                   <Text style={[styles.sheetRowText, { color: colors.foreground }]}>{s}</Text>
                   {form.stage === s && <Ionicons name="checkmark" size={18} color="#f97316" />}
@@ -484,7 +519,7 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
               ))}
             </ScrollView>
           </View>
-        </Pressable>
+        </View>
       </Modal>
     </>
   );

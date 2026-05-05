@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -932,14 +932,14 @@ export default function HomeScreen() {
   const [newProjectSheetOpen, setNewProjectSheetOpen] = useState(false);
   const [showProjectFlow, setShowProjectFlow] = useState(false);
 
-  if (!user) return null;
-
-  const openDrawer = () => setDrawerOpen(true);
-  const closeDrawer = () => setDrawerOpen(false);
-  const handleSelectProject = (id: string) => {
+  const openDrawer = useCallback(() => setDrawerOpen(true), []);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const handleSelectProject = useCallback((id: string) => {
     setActiveProjectId(id);
-    closeDrawer();
-  };
+    setDrawerOpen(false);
+  }, [setActiveProjectId]);
+
+  if (!user) return null;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>

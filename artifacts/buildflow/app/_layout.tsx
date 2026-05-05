@@ -8,7 +8,8 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router, Stack, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -20,6 +21,7 @@ import { ActiveProjectProvider } from "@/context/ActiveProjectContext";
 import { VoiceAssistantProvider } from "@/context/VoiceAssistantContext";
 import { VoiceOverlay } from "@/components/VoiceOverlay";
 import { DevRoleSwitcher } from "@/components/DevRoleSwitcher";
+import { getApiBaseUrl } from "@/lib/api";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -30,7 +32,9 @@ const DEMO_IDS = ["builder-1", "contractor-1", "client-1"];
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
+  const [serverDown, setServerDown] = useState(false);
 
+  // Auth-based routing guard
   useEffect(() => {
     if (isLoading) return;
     const inOnboarding = segments[0] === "onboarding";
@@ -45,17 +49,43 @@ function RootLayoutNav() {
     }
   }, [user, isLoading, segments]);
 
+  // Server health check on startup
+  useEffect(() => {
+    const check = async () => {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      try {
+        const res = await fetch(`${getApiBaseUrl()}/healthz`, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        setServerDown(!res.ok);
+      } catch {
+        clearTimeout(timeoutId);
+        setServerDown(true);
+      }
+    };
+    check();
+  }, []);
+
   if (isLoading) return null;
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="onboarding/index" />
-      <Stack.Screen name="onboarding/signup" />
-      <Stack.Screen name="onboarding/login" />
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="project/[id]/index" />
-      <Stack.Screen name="project/[id]/messages" />
-    </Stack>
+    <View style={{ flex: 1 }}>
+      {serverDown && (
+        <View style={lay.serverBanner}>
+          <Text style={lay.serverBannerText}>
+            ⚠ Cannot reach server — some features may not work
+          </Text>
+        </View>
+      )}
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="onboarding/index" />
+        <Stack.Screen name="onboarding/signup" />
+        <Stack.Screen name="onboarding/login" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="project/[id]/index" />
+        <Stack.Screen name="project/[id]/messages" />
+      </Stack>
+    </View>
   );
 }
 
@@ -99,3 +129,19 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+const lay = StyleSheet.create({
+  serverBanner: {
+    backgroundColor: "#d97706",
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  serverBannerText: {
+    color: "#fff",
+    fontSize: 12,
+    fontFamily: "Inter_500Medium",
+    textAlign: "center",
+  },
+});

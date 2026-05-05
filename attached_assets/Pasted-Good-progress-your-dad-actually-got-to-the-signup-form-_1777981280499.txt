@@ -1,0 +1,37 @@
+Good progress — your dad actually got to the signup form which means the routing fix worked. Now I can see exactly what's wrong. The error "JSON Parse error: Unexpected character: <" means the API server is returning an HTML error page instead of JSON. This happens when the EXPO_PUBLIC_API_URL is pointing to the wrong address or the API server isn't running.
+Here's the prompt to fix all 5 issues he found:
+Fix these 5 issues found during testing. Read artifacts/buildflow/app/onboarding/signup.tsx, artifacts/buildflow/components/ProjectCreationFlow.tsx, artifacts/buildflow/components/ProjectDrawer.tsx, and artifacts/buildflow/lib/api.ts before starting.
+Fix 1 — CRITICAL: JSON Parse error on signup (API URL mismatch)
+The error "JSON Parse error: Unexpected character: <" means the API server is returning an HTML page instead of JSON. This happens when EXPO_PUBLIC_API_URL is wrong or the server is unreachable.
+Fix the apiFetch function in artifacts/buildflow/lib/api.ts:
+Add a try/catch around every response.json() call
+If JSON parsing fails, log the raw response text and throw a human-readable error: "Could not connect to server. Please check your connection and try again." instead of crashing with a raw parse error
+Add a check at the top of apiFetch: if process.env.EXPO_PUBLIC_API_URL is undefined or empty, throw immediately with: "API URL is not configured. Please contact support."
+Add a 10 second timeout to every fetch call using AbortController so the app never hangs indefinitely waiting for a response
+On any network error, show the message "Connection failed. Please check your internet and try again." instead of a raw error
+Also add a health check on app startup in app/_layout.tsx: when the app loads, call GET /health on the API server. If it fails, show a persistent banner at the top of the screen: "Cannot reach server — some features may not work" in amber. If it succeeds, show nothing.
+Fix 2 — Dropdowns not working in project creation form
+In artifacts/buildflow/components/ProjectCreationFlow.tsx, the dropdown/pill selectors for Project Type, Number of Floors, and Stage are not responding to taps on mobile.
+Replace any TouchableOpacity or Pressable that uses onPress inside a ScrollView with this pattern: wrap each selectable pill in a Pressable with hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} and add nestedScrollEnabled={true} to any inner ScrollView. Also add keyboardShouldPersistTaps="handled" to the outer ScrollView so taps on buttons work even when the keyboard is open.
+Test that tapping Project Type pills, Floor count pills, and Stage pills all register correctly on mobile.
+Fix 3 — Keyboard blocking the form
+In ProjectCreationFlow.tsx and signup.tsx, the keyboard is covering input fields when the user taps them.
+Wrap the entire form content in KeyboardAvoidingView with behavior={Platform.OS === "ios" ? "padding" : "height"} and add keyboardVerticalOffset={100}. Also add keyboardShouldPersistTaps="handled" to the ScrollView. This ensures the form scrolls up when the keyboard appears so the active input is always visible.
+Fix 4 — No invite email sent in demo mode
+In demo mode the invite email fails silently because SMTP credentials are not configured. This is expected but the user gets no feedback.
+In ProjectCreationFlow.tsx, after the project is created, if the invite email fails (the API returns an error on the invite endpoint), show a clear Alert: "Project created successfully. Note: The client invite email could not be sent — you can share the invite code manually from the project settings."
+Also display the generated invite code directly on screen after project creation in a copyable text box so the builder can share it manually via text or WhatsApp. Show it in the success state after project creation: "Invite Code: [CODE] — Share this with your client so they can join the project."
+Fix 5 — Hamburger menu stopped working
+In artifacts/buildflow/components/ProjectDrawer.tsx, the hamburger menu is not opening. This is likely caused by the activeProjectId state change from ActiveProjectContext triggering a re-render that unmounts the drawer.
+Fix by:
+Checking that the hamburger icon onPress handler is still correctly calling setDrawerOpen(true) or equivalent
+Wrapping the drawer open state in useCallback so it doesn't get recreated on every render
+Ensure the Modal or drawer component has hardwareAccelerated={true} and statusBarTranslucent={true} on Android
+Add a console.log temporarily to confirm the hamburger onPress is firing — if it fires but drawer doesn't open, the issue is in the Modal visibility logic. If it doesn't fire, the issue is a touch event being swallowed by a parent view.
+After all fixes run this verification:
+Fresh signup with a real email — no JSON error, account created successfully
+In project creation form — tap Project Type pills — they respond immediately
+Tap a text input — keyboard appears — form scrolls up — input is visible above keyboard
+Create a project with a client email — if email fails, invite code appears on screen in a copyable box
+Tap the hamburger menu — drawer opens showing project list
+Run pnpm run typecheck and fix all TypeScript errors before finishing.

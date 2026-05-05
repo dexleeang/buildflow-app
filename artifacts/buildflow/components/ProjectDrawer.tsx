@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import {
   Animated,
   Modal,
@@ -67,6 +67,20 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
   const colors = useColors();
   const insets = useSafeAreaInsets();
 
+  // Stable callbacks so re-renders don't recreate these
+  const handleSelectProject = useCallback(
+    (id: string) => {
+      onSelectProject(id);
+      onClose();
+    },
+    [onSelectProject, onClose]
+  );
+
+  const handleAddProject = useCallback(() => {
+    onClose();
+    onAddProject?.();
+  }, [onClose, onAddProject]);
+
   if (!user) return null;
 
   const projects: Project[] = getUserProjects(user.id, user.role, user.email)
@@ -111,7 +125,8 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
       transparent
       animationType="none"
       onRequestClose={onClose}
-      statusBarTranslucent={Platform.OS === "android"}
+      statusBarTranslucent
+      hardwareAccelerated={Platform.OS === "android"}
     >
       <View style={d.root}>
         {/* Backdrop */}
@@ -159,6 +174,7 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
             style={{ flex: 1 }}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ gap: 6, paddingBottom: 12 }}
+            keyboardShouldPersistTaps="handled"
           >
             {projects.length === 0 ? (
               <View style={d.emptyState}>
@@ -185,10 +201,8 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
                         opacity: pressed ? 0.88 : 1,
                       },
                     ]}
-                    onPress={() => {
-                      onSelectProject(p.id);
-                      onClose();
-                    }}
+                    onPress={() => handleSelectProject(p.id)}
+                    hitSlop={{ top: 2, bottom: 2 }}
                   >
                     {/* Project name & address */}
                     <View style={d.projectMain}>
@@ -243,7 +257,8 @@ export function ProjectDrawer({ visible, onClose, activeProjectId, onSelectProje
             ) : (
               <Pressable
                 style={({ pressed }) => [d.newProjectBtn, { borderColor: colors.border, opacity: pressed ? 0.8 : 1 }]}
-                onPress={() => { onClose(); onAddProject?.(); }}
+                onPress={handleAddProject}
+                hitSlop={8}
               >
                 <Ionicons name="add" size={16} color={colors.mutedForeground} />
                 <Text style={[d.newProjectText, { color: colors.mutedForeground }]}>New Project +</Text>
