@@ -1,0 +1,42 @@
+Fix two critical issues on the profile screen and signup routing. Read these files first:
+
+artifacts/buildflow/app/(tabs)/profile.tsx
+artifacts/buildflow/app/onboarding/index.tsx
+artifacts/buildflow/app/onboarding/signup.tsx
+artifacts/buildflow/app/_layout.tsx
+
+
+Fix 1 — Demo banner is too large and aggressive
+The orange demo mode banner in the Profile tab is taking up too much space and looks broken. Replace it with a small, subtle inline banner. Exact spec:
+
+Height: no more than 80px total
+Background: #1E2F45 (dark card color, not orange)
+A thin orange left border: 3px solid #FF6B35
+Left side: a small orange info icon and the text "Demo Mode" in bold white, with "Create a real account to save your data" in small muted text below it
+Right side: a single small orange pill button labeled "Sign Up" — compact, no taller than 32px
+This banner sits at the very top of the scrollable profile content, above the avatar
+It must NOT take up the full screen width in a jarring way — it should look like a subtle notification card, not a hero section
+
+Fix 2 — Signup routing is completely broken
+Tapping "Sign Up" anywhere in the app — the onboarding screen, the profile demo banner, or the Create Real Account button — is incorrectly navigating to the client home screen instead of the signup form.
+Find every place that navigates to signup and fix the route. The correct route is /onboarding/signup — check that this file actually exists at app/onboarding/signup.tsx and that the router call matches exactly.
+Specifically fix these navigation calls:
+
+On app/onboarding/index.tsx — the Sign Up button must call router.push("/onboarding/signup") not router.push("/(tabs)") or any other route
+On the profile demo banner — the Sign Up pill must call router.push({ pathname: "/onboarding/signup", params: { role: user.role } }) to pre-select the current demo role
+On the Create Real Account button if it exists separately — same fix
+
+Also check app/_layout.tsx — confirm there is no redirect rule that is catching the /onboarding/signup route and sending authenticated users back to /(tabs). If there is, add an exception so that demo users (id is "builder-1", "contractor-1", or "client-1") are allowed to navigate to the signup screen even though they are technically logged in.
+Fix 3 — Signup screen must not auto-redirect away
+In app/onboarding/signup.tsx, confirm that the screen does not have any useEffect that redirects already-authenticated users away. If it does, add a check: if the current user is a demo account, allow them to stay on the signup screen. Only redirect real authenticated users away from signup.
+
+Test this exact flow after fixing:
+
+Open app as demo Client (James Thompson)
+Go to Profile tab — see a small subtle dark card banner with thin orange left border saying "Demo Mode" and a small Sign Up pill on the right
+Tap the Sign Up pill — lands on the signup form with Client role pre-selected
+Go back — tap the Contractor demo card on onboarding — go to Profile — tap Sign Up — lands on signup with Contractor pre-selected
+From the onboarding screen, tap the main Sign Up button — lands on signup with no role pre-selected, user can choose
+Complete a real signup — lands on empty home screen for that role
+
+Run pnpm run typecheck and fix all errors before finishing.

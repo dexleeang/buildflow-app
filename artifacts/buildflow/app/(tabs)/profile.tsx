@@ -89,29 +89,27 @@ export default function ProfileScreen() {
       contentContainerStyle={{ paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }}
       showsVerticalScrollIndicator={false}
     >
-      {/* Demo mode banner */}
+      {/* Demo mode banner — subtle notification card */}
       {isDemoUser && (
         <View style={s.demoBanner}>
-          <View style={s.demoBannerInner}>
-            <View style={s.demoBannerTextCol}>
-              <Text style={s.demoBannerTitle}>You're exploring in Demo Mode</Text>
-              <Text style={s.demoBannerSub}>
-                Create a real account to save your projects and invite your team
-              </Text>
+          <View style={s.demoBannerLeft}>
+            <Ionicons name="information-circle" size={18} color="#FF6B35" />
+            <View style={s.demoBannerText}>
+              <Text style={s.demoBannerTitle}>Demo Mode</Text>
+              <Text style={s.demoBannerSub}>Create a real account to save your data</Text>
             </View>
-            <Pressable
-              style={({ pressed }) => [s.demoBannerBtn, { opacity: pressed ? 0.85 : 1 }]}
-              onPress={() => router.push(`/onboarding/signup?role=${user.role}` as any)}
-            >
-              <Text style={s.demoBannerBtnText}>Create Real Account</Text>
-            </Pressable>
-            <Pressable
-              style={({ pressed }) => [s.demoBannerLink, { opacity: pressed ? 0.7 : 1 }]}
-              onPress={() => router.push("/onboarding/login" as any)}
-            >
-              <Text style={s.demoBannerLinkText}>Log In instead</Text>
-            </Pressable>
           </View>
+          <Pressable
+            style={({ pressed }) => [s.demoBannerBtn, { opacity: pressed ? 0.8 : 1 }]}
+            onPress={() =>
+              router.push({
+                pathname: "/onboarding/signup" as any,
+                params: { role: user.role },
+              })
+            }
+          >
+            <Text style={s.demoBannerBtnText}>Sign Up</Text>
+          </Pressable>
         </View>
       )}
 
@@ -305,30 +303,39 @@ const s = StyleSheet.create({
   container: { flex: 1 },
 
   demoBanner: {
-    backgroundColor: "#f97316",
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#1E2F45",
+    borderLeftWidth: 3,
+    borderLeftColor: "#FF6B35",
+    marginHorizontal: 20,
+    marginTop: 16,
+    marginBottom: 4,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+    minHeight: 56,
+    maxHeight: 80,
   },
-  demoBannerInner: { gap: 12 },
-  demoBannerTextCol: { gap: 4 },
+  demoBannerLeft: {
+    flex: 1, flexDirection: "row", alignItems: "center", gap: 8,
+  },
+  demoBannerText: { flex: 1, gap: 2 },
   demoBannerTitle: {
-    fontSize: 15, fontFamily: "Inter_700Bold", color: "#fff",
+    fontSize: 13, fontFamily: "Inter_700Bold", color: "#ffffff",
   },
   demoBannerSub: {
-    fontSize: 12, fontFamily: "Inter_400Regular", color: "rgba(255,255,255,0.85)", lineHeight: 17,
+    fontSize: 11, fontFamily: "Inter_400Regular", color: "#94a3b8", lineHeight: 15,
   },
   demoBannerBtn: {
-    backgroundColor: "#fff", borderRadius: 10,
-    paddingVertical: 11, alignItems: "center",
+    backgroundColor: "#FF6B35", borderRadius: 8,
+    paddingHorizontal: 12, paddingVertical: 7,
+    alignItems: "center", justifyContent: "center",
+    maxHeight: 32,
   },
   demoBannerBtnText: {
-    color: "#f97316", fontSize: 14, fontFamily: "Inter_700Bold",
-  },
-  demoBannerLink: { alignItems: "center" },
-  demoBannerLinkText: {
-    color: "rgba(255,255,255,0.9)", fontSize: 13,
-    fontFamily: "Inter_500Medium", textDecorationLine: "underline",
+    color: "#fff", fontSize: 12, fontFamily: "Inter_700Bold",
   },
 
   header: {

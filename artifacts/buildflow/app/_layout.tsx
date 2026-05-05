@@ -25,6 +25,8 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
+const DEMO_IDS = ["builder-1", "contractor-1", "client-1"];
+
 function RootLayoutNav() {
   const { user, isLoading } = useAuth();
   const segments = useSegments();
@@ -32,9 +34,13 @@ function RootLayoutNav() {
   useEffect(() => {
     if (isLoading) return;
     const inOnboarding = segments[0] === "onboarding";
+    const onSignupPage = segments[0] === "onboarding" && segments[1] === "signup";
+    const isDemo = user ? DEMO_IDS.includes(user.id) : false;
+
     if (!user && !inOnboarding) {
       router.replace("/onboarding");
-    } else if (user && inOnboarding) {
+    } else if (user && inOnboarding && !(isDemo && onSignupPage)) {
+      // Demo users are allowed to navigate to /onboarding/signup to create a real account
       router.replace("/(tabs)");
     }
   }, [user, isLoading, segments]);
