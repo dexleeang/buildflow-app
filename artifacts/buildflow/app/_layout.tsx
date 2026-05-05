@@ -35,7 +35,7 @@ function RootLayoutNav() {
   const inTabs = segments[0] === "(tabs)";
 
   if (!user && !inOnboarding) {
-    return <Redirect href="/onboarding" />;
+    return <Redirect href="/onboarding/login" />;
   }
 
   if (user && inOnboarding) {
