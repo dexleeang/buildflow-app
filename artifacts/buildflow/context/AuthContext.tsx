@@ -6,6 +6,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { apiFetch, storeToken, clearToken, getToken } from "../lib/api";
 
 export type UserRole = "client" | "builder" | "contractor";
 
@@ -40,35 +41,6 @@ export interface SignupData {
   inviteCode?: string;
 }
 
-const DEMO_USERS: Record<UserRole, User> = {
-  builder: {
-    id: "builder-1",
-    fullName: "Marcus Rivera",
-    email: "marcus@riveraconstruction.com",
-    phone: "+1 555-0101",
-    username: "marcusrivera",
-    role: "builder",
-    companyName: "Rivera Construction Co.",
-  },
-  contractor: {
-    id: "contractor-1",
-    fullName: "Sarah Chen",
-    email: "sarah@chenplumbing.com",
-    phone: "+1 555-0102",
-    username: "sarahchen",
-    role: "contractor",
-    companyName: "Chen Plumbing & HVAC",
-  },
-  client: {
-    id: "client-1",
-    fullName: "James & Lisa Thompson",
-    email: "thompson@email.com",
-    phone: "+1 555-0103",
-    username: "thompson_family",
-    role: "client",
-  },
-};
-
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -76,75 +48,72 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    AsyncStorage.getItem("buildflow_user")
-      .then((stored) => {
-        if (stored) {
-          setUser(JSON.parse(stored));
+    (async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const res = await apiFetch("/auth/me");
+        if (res.ok) {
+          const u = (await res.json()) as User;
+          setUser(u);
+        } else {
+          await clearToken();
         }
-      })
-      .finally(() => setIsLoading(false));
+      } finally {
+        setIsLoading(false);
+      }
+    })();
   }, []);
 
-  const persistUser = useCallback(async (u: User) => {
-    await AsyncStorage.setItem("buildflow_user", JSON.stringify(u));
+  const login = useCallback(async (email: string, password: string) => {
+    const res = await apiFetch("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    });
+    if (!res.ok) {
+      const body = (await res.json()) as { error?: string };
+      throw new Error(body.error ?? "Invalid email or password");
+    }
+    const { token, user: u } = (await res.json()) as { token: string; user: User };
+    await storeToken(token);
     setUser(u);
   }, []);
 
-  const login = useCallback(
-    async (email: string, _password: string) => {
-      const demoUser = Object.values(DEMO_USERS).find(
-        (u) => u.email.toLowerCase() === email.toLowerCase()
-      );
-      if (demoUser) {
-        await persistUser(demoUser);
-        return;
-      }
-      const stored = await AsyncStorage.getItem(`buildflow_account_${email}`);
-      if (stored) {
-        await persistUser(JSON.parse(stored));
-        return;
-      }
-      throw new Error("Invalid email or password");
-    },
-    [persistUser]
-  );
-
-  const signup = useCallback(
-    async (data: SignupData) => {
-      const newUser: User = {
-        id: `user-${Date.now()}`,
-        fullName: data.fullName,
-        email: data.email,
-        phone: data.phone,
-        username: data.username,
-        role: data.role,
-        companyName: data.companyName,
-      };
-      await AsyncStorage.setItem(
-        `buildflow_account_${data.email}`,
-        JSON.stringify(newUser)
-      );
-      await persistUser(newUser);
-    },
-    [persistUser]
-  );
+  const signup = useCallback(async (data: SignupData) => {
+    const res = await apiFetch("/auth/signup", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const body = (await res.json()) as { error?: string };
+      throw new Error(body.error ?? "Signup failed");
+    }
+    const { token, user: u } = (await res.json()) as { token: string; user: User };
+    await storeToken(token);
+    setUser(u);
+  }, []);
 
   const loginAsDemo = useCallback(
     async (role: UserRole) => {
-      await persistUser(DEMO_USERS[role]);
+      if (__DEV__) {
+        const emailMap: Record<UserRole, string> = {
+          builder:    "marcus@riveraconstruction.com",
+          contractor: "sarah@chenplumbing.com",
+          client:     "thompson@email.com",
+        };
+        await login(emailMap[role], "demo1234");
+      }
     },
-    [persistUser]
+    [login]
   );
 
   const logout = useCallback(async () => {
-    await AsyncStorage.removeItem("buildflow_user");
+    await clearToken();
     setUser(null);
   }, []);
 
   return (
-    <AuthContext.Provider
-      value={{ user, isLoading, login, signup, logout, loginAsDemo }}
-    >
+    <AuthContext.Provider value={{ user, isLoading, login, signup, logout, loginAsDemo }}>
       {children}
     </AuthContext.Provider>
   );

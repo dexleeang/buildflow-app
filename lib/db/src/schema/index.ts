@@ -184,15 +184,17 @@ export const changeOrdersTable = pgTable("change_orders", {
 
 // ── calendar_events ───────────────────────────────────────────────────────────
 export const calendarEventsTable = pgTable("calendar_events", {
-  id:          text("id").primaryKey(),
-  projectId:   text("project_id").notNull(),
-  title:       text("title").notNull(),
-  type:        text("type").notNull(),
-  description: text("description"),
-  date:        text("date").notNull(),
-  time:        text("time"),
-  visibility:  text("visibility").default("everyone"),
-  createdBy:   text("created_by").notNull(),
+  id:            text("id").primaryKey(),
+  projectId:     text("project_id").notNull(),
+  title:         text("title").notNull(),
+  type:          text("type").notNull(),
+  description:   text("description"),
+  date:          text("date").notNull(),
+  time:          text("time"),
+  visibility:    text("visibility").default("everyone"),
+  createdBy:     text("created_by").notNull(),
+  createdByName: text("created_by_name"),
+  createdByRole: text("created_by_role"),
 });
 
 // ── drawings ──────────────────────────────────────────────────────────────────
@@ -209,6 +211,7 @@ export const drawingsTable = pgTable("drawings", {
   uploadedByRole: text("uploaded_by_role").notNull(),
   uploadedAt:     timestamp("uploaded_at").defaultNow(),
   url:            text("url"),
+  baseDrawingId:  text("base_drawing_id"),
 });
 
 // ── project_audit_log ─────────────────────────────────────────────────────────

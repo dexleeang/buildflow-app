@@ -24,9 +24,9 @@ export default function ApprovalsScreen() {
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [showSheet, setShowSheet] = useState(false);
 
-  const canAdd = user.role === "builder" || user.role === "contractor";
-
   if (!user) return null;
+
+  const canAdd = user.role === "builder" || user.role === "contractor";
 
   const projects = getUserProjects(user.id, user.role);
   const projectIds = new Set(projects.map((p) => p.id));

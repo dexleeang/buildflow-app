@@ -38,7 +38,7 @@ export function useNotifications() {
       setPermissionStatus("granted");
       return;
     }
-    if (alreadyAsked === "1" && existing !== "granted") {
+    if (alreadyAsked === "1" && (existing as string) !== "granted") {
       setPermissionStatus("denied");
       setShowBanner(true);
       return;

@@ -3,6 +3,19 @@ import React from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import type { UpdatePhoto, UpdateCategory } from "@/context/AppDataContext";
 
+const CATEGORY_ICONS: Record<UpdateCategory, string> = {
+  framing:     "construct-outline",
+  electrical:  "flash-outline",
+  plumbing:    "water-outline",
+  finishing:   "brush-outline",
+  issue:       "warning-outline",
+  milestone:   "flag-outline",
+  general:     "camera-outline",
+  hvac:        "thermometer-outline",
+  roofing:     "home-outline",
+  foundation:  "layers-outline",
+};
+
 // ─── Small thumb (used in chat / pinned photos) ────────────────────────────────
 
 interface PhotoThumbProps {

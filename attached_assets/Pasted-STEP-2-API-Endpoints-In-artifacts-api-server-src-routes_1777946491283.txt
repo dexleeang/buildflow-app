@@ -1,0 +1,73 @@
+STEP 2 — API Endpoints
+In artifacts/api-server/src/routes/ create one route file per domain. Register all in routes/index.ts. All routes return JSON. Validate all request bodies with Zod. For now add a temporary auth stub middleware that reads x-user-id and x-user-role from request headers and attaches them to req.user — this will be replaced with real JWT auth in Prompt 2.
+Create these endpoints:
+projects.ts — GET /projects (filtered by user), GET /projects/:id, POST /projects, PATCH /projects/:id/status
+messages.ts — GET /projects/:id/messages, POST /messages, PATCH /messages/read
+updates.ts — GET /projects/:id/updates, POST /updates
+approvals.ts — GET /approvals, POST /approvals, PATCH /approvals/:id, PATCH /approvals/:id/sign
+invoices.ts — GET /invoices, POST /invoices
+quotes.ts — GET /quotes/:projectId, POST /quotes, PATCH /quotes/:id, PATCH /quotes/:id/send
+proposals.ts — GET /proposals, POST /proposals, PATCH /proposals/:id/status, PATCH /proposals/:id/viewed
+schedule.ts — GET /projects/:id/schedule, POST /schedule, PATCH /schedule/:id
+calendar.ts — GET /calendar-events, POST /calendar-events, DELETE /calendar-events/:id
+drawings.ts — GET /projects/:id/drawings, POST /drawings
+change-orders.ts — GET /projects/:id/change-orders, POST /change-orders, PATCH /change-orders/:id
+audit.ts — GET /projects/:id/audit, POST /projects/:id/audit
+Return correct HTTP status codes: 200 success, 201 created, 400 validation error, 401 unauthorized, 403 forbidden, 404 not found, 500 server error.
+Run pnpm run typecheck and fix all errors before finishing.
+
+
+PROMPT 2 OF 3 — Real Auth + Replace AsyncStorage
+
+Read the current state of artifacts/api-server/src/routes/ and artifacts/buildflow/context/AuthContext.tsx and artifacts/buildflow/context/AppDataContext.tsx fully before writing any code.
+Rules:
+
+Complete both steps fully before stopping
+Run pnpm run typecheck at the end and fix all TypeScript errors
+Never use any as a type
+All secrets come from process.env only
+Keep loginAsDemo working behind if (__DEV__) throughout
+Do not rename any existing context function signatures
+
+
+STEP 1 — Real Authentication
+Install jsonwebtoken, bcrypt, and their TypeScript types in the api-server package.
+Create artifacts/api-server/src/routes/auth.ts with:
+
+POST /auth/signup — validates body (fullName, email, phone, username, password, role, optional companyName), checks email and username are not already taken in the users table, hashes password with bcrypt 12 rounds, inserts user, returns JWT token and user object. Never include password_hash in any response.
+POST /auth/login — finds user by email case-insensitive, compares password with bcrypt, returns JWT token and user object on success, returns 401 with message "Invalid email or password" on failure — never reveal which field was wrong
+GET /auth/me — reads JWT from Authorization Bearer header, returns current user object from database
+
+Sign all tokens with process.env.JWT_SECRET. Set expiry to 30 days. JWT payload must include { userId, email, role }.
+Replace the auth stub middleware from Prompt 1 with real JWT middleware in artifacts/api-server/src/middlewares/auth.ts. It extracts the Bearer token from the Authorization header, verifies it with JWT_SECRET, attaches { userId, email, role } to req.user. Returns 401 if token is missing or invalid. Apply to all routes except POST /auth/signup, POST /auth/login, and GET /health.
+Create artifacts/buildflow/lib/api.ts — a fetch wrapper that automatically adds Authorization: Bearer <token> to every request. Reads the token from AsyncStorage key buildflow_jwt. On a 401 response it clears the token from AsyncStorage and redirects to the onboarding screen.
+Update artifacts/buildflow/context/AuthContext.tsx:
+
+login function calls POST /auth/login via the api.ts wrapper. Stores returned JWT in AsyncStorage under buildflow_jwt. Sets user state from response.
+signup function calls POST /auth/signup. Same token storage behavior.
+On app startup, if buildflow_jwt exists in AsyncStorage, call GET /auth/me to validate it. If invalid or expired, clear token and redirect to onboarding. If valid, set user state and proceed.
+Keep loginAsDemo exactly as it is but wrap entirely in if (__DEV__) { ... }.
+
+
+STEP 2 — Replace AsyncStorage with API calls
+Update artifacts/buildflow/context/AppDataContext.tsx to fetch all data from the API server instead of local AsyncStorage. Keep every function name and return type identical — only replace the internals.
+On mount, fetch all user data in parallel using the apiFetch wrapper from api.ts: projects, messages, approvals, invoices, proposals, daily updates, calendar events, drawings, schedule items, quotes, change orders. Store results in React state exactly as before.
+Add a isLoading boolean to the context that is true while the initial data fetch is in progress. Export it so screens can show a loading state.
+Replace each write function to POST/PATCH the API and update local state optimistically — update state immediately so the UI feels instant, then confirm with the server. If the server call fails, roll back the local state and show a simple Alert with the error message.
+Specific replacements:
+
+addMessage → POST /messages then update local messages state
+addDailyUpdate → POST /updates
+updateApproval → PATCH /approvals/:id
+signApproval → PATCH /approvals/:id/sign
+addProposal → POST /proposals
+updateProposalStatus → PATCH /proposals/:id/status
+markProposalViewed → PATCH /proposals/:id/viewed
+addCalendarEvent → POST /calendar-events
+deleteCalendarEvent → DELETE /calendar-events/:id
+addDrawing → POST /drawings
+createQuote / updateQuote → POST/PATCH /quotes
+addProjectAuditEntry → POST /projects/:id/audit
+archiveProject / unarchiveProject → keep in AsyncStorage as before since this is a UI preference not shared data
+
+Run pnpm run typecheck and fix all errors before finishing.

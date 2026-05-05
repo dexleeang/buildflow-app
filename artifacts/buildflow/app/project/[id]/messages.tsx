@@ -240,7 +240,7 @@ export default function ProjectMessagesScreen() {
             <MessageBubble message={item} isOwn={item.senderId === user.id} />
             {item.attachments && item.attachments.length > 0 && (
               <View style={[styles.attachmentRow, { alignSelf: item.senderId === user.id ? "flex-end" : "flex-start", marginRight: item.senderId === user.id ? 16 : 0, marginLeft: item.senderId === user.id ? 0 : 56 }]}>
-                {item.attachments.map((att) => (
+                {item.attachments.map((att: MessageAttachment) => (
                   <View key={att.id} style={[styles.attachmentCard, { backgroundColor: `${att.photoColor}15`, borderColor: `${att.photoColor}40` }]}>
                     <View style={[styles.attachmentThumb, { backgroundColor: `${att.photoColor}25` }]}>
                       <Ionicons name="camera-outline" size={18} color={att.photoColor} />
