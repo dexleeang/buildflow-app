@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React from "react";
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -16,24 +17,22 @@ import { useAuth, type UserRole } from "@/context/AuthContext";
 const roles = [
   {
     role: "client" as UserRole,
-    title: "I'm a Client",
-    subtitle: "Track your project progress, approve changes, and pay invoices",
+    title: "Client",
+    subtitle: "Track progress, approve changes, pay invoices",
     icon: "home-outline" as const,
     color: "#f97316",
   },
   {
     role: "builder" as UserRole,
-    title: "I'm a Builder",
-    subtitle:
-      "Manage projects, coordinate contractors, and communicate with clients",
+    title: "Builder",
+    subtitle: "Manage projects, coordinate contractors & clients",
     icon: "construct-outline" as const,
-    color: "#1e3a5f",
+    color: "#3b82f6",
   },
   {
     role: "contractor" as UserRole,
-    title: "I'm a Contractor",
-    subtitle:
-      "Access your assigned projects, post daily updates, and submit change requests",
+    title: "Contractor",
+    subtitle: "View assignments, post updates, submit changes",
     icon: "hammer-outline" as const,
     color: "#0ea5e9",
   },
@@ -43,14 +42,16 @@ export default function RoleSelectionScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { loginAsDemo } = useAuth();
-
-  const handleRoleSelect = (role: UserRole) => {
-    router.push(`/onboarding/signup?role=${role}` as any);
-  };
+  const [loadingRole, setLoadingRole] = React.useState<UserRole | null>(null);
 
   const handleDemoLogin = async (role: UserRole) => {
-    await loginAsDemo(role);
-    router.replace("/(tabs)");
+    setLoadingRole(role);
+    try {
+      await loginAsDemo(role);
+      router.replace("/(tabs)");
+    } finally {
+      setLoadingRole(null);
+    }
   };
 
   return (
@@ -59,13 +60,13 @@ export default function RoleSelectionScreen() {
       contentContainerStyle={[
         styles.content,
         {
-          paddingTop:
-            Platform.OS === "web" ? insets.top + 67 : insets.top + 24,
+          paddingTop: Platform.OS === "web" ? insets.top + 67 : insets.top + 24,
           paddingBottom: Platform.OS === "web" ? 100 : insets.bottom + 32,
         },
       ]}
       showsVerticalScrollIndicator={false}
     >
+      {/* Hero */}
       <View style={styles.hero}>
         <View style={styles.logoBox}>
           <Ionicons name="business" size={32} color={colors.primary} />
@@ -76,199 +77,153 @@ export default function RoleSelectionScreen() {
         </Text>
       </View>
 
-      <View style={styles.rolesSection}>
-        <Text style={[styles.rolePrompt, { color: "#94a3b8" }]}>
-          Select your role to get started
-        </Text>
+      {/* Section 1 — Try a Demo */}
+      <Text style={styles.sectionLabel}>TRY A DEMO</Text>
 
-        {roles.map((r) => (
-          <Pressable
-            key={r.role}
-            style={({ pressed }) => [
-              styles.roleCard,
-              { opacity: pressed ? 0.88 : 1 },
-            ]}
-            onPress={() => handleRoleSelect(r.role)}
-          >
-            <View
-              style={[
-                styles.roleIcon,
-                { backgroundColor: `${r.color}20` },
+      <View style={styles.demoCards}>
+        {roles.map((r) => {
+          const isLoading = loadingRole === r.role;
+          return (
+            <Pressable
+              key={r.role}
+              style={({ pressed }) => [
+                styles.demoCard,
+                { opacity: pressed || (loadingRole !== null && !isLoading) ? 0.6 : 1 },
               ]}
+              onPress={() => handleDemoLogin(r.role)}
+              disabled={loadingRole !== null}
             >
-              <Ionicons name={r.icon} size={24} color={r.color} />
-            </View>
-            <View style={styles.roleText}>
-              <Text style={styles.roleTitle}>{r.title}</Text>
-              <Text style={styles.roleSubtitle}>{r.subtitle}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#64748b" />
-          </Pressable>
-        ))}
+              {/* DEMO pill badge */}
+              <View style={[styles.demoPill, { backgroundColor: `${r.color}22`, borderColor: `${r.color}55` }]}>
+                <Text style={[styles.demoPillText, { color: r.color }]}>DEMO</Text>
+              </View>
+
+              <View style={[styles.demoCardIcon, { backgroundColor: `${r.color}18` }]}>
+                {isLoading ? (
+                  <ActivityIndicator size="small" color={r.color} />
+                ) : (
+                  <Ionicons name={r.icon} size={22} color={r.color} />
+                )}
+              </View>
+              <View style={styles.demoCardText}>
+                <Text style={styles.demoCardTitle}>{r.title}</Text>
+                <Text style={styles.demoCardSubtitle}>{r.subtitle}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#475569" />
+            </Pressable>
+          );
+        })}
       </View>
 
+      {/* Divider */}
       <View style={styles.dividerRow}>
         <View style={styles.dividerLine} />
-        <Text style={styles.dividerText}>or try a demo</Text>
+        <Text style={styles.dividerText}>OR</Text>
         <View style={styles.dividerLine} />
       </View>
 
-      <View style={styles.demoSection}>
-        {roles.map((r) => (
-          <Pressable
-            key={r.role}
-            style={({ pressed }) => [
-              styles.demoBtn,
-              { borderColor: r.color, opacity: pressed ? 0.8 : 1 },
-            ]}
-            onPress={() => handleDemoLogin(r.role)}
-          >
-            <Ionicons name={r.icon} size={14} color={r.color} />
-            <Text style={[styles.demoBtnText, { color: r.color }]}>
-              Demo {r.role.charAt(0).toUpperCase() + r.role.slice(1)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      {/* Section 2 — Create Account */}
+      <Text style={styles.sectionLabel}>CREATE YOUR ACCOUNT</Text>
 
-      <Pressable
-        style={({ pressed }) => [styles.loginLink, { opacity: pressed ? 0.7 : 1 }]}
-        onPress={() => router.push("/onboarding/login" as any)}
-      >
-        <Text style={styles.loginLinkText}>
-          Already have an account?{" "}
-          <Text style={{ color: colors.primary, fontFamily: "Inter_600SemiBold" }}>
-            Sign In
-          </Text>
-        </Text>
-      </Pressable>
+      <View style={styles.authButtons}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.signupBtn,
+            { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+          ]}
+          onPress={() => router.push("/onboarding/signup" as any)}
+        >
+          <Ionicons name="person-add-outline" size={16} color="#fff" />
+          <Text style={styles.signupBtnText}>Sign Up</Text>
+        </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.loginBtn,
+            { borderColor: colors.primary, opacity: pressed ? 0.85 : 1 },
+          ]}
+          onPress={() => router.push("/onboarding/login" as any)}
+        >
+          <Ionicons name="log-in-outline" size={16} color={colors.primary} />
+          <Text style={[styles.loginBtnText, { color: colors.primary }]}>Log In</Text>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 24,
-  },
-  hero: {
-    alignItems: "center",
-    marginBottom: 36,
-    paddingTop: 16,
-  },
+  container: { flex: 1 },
+  content: { paddingHorizontal: 24 },
+
+  hero: { alignItems: "center", marginBottom: 32, paddingTop: 16 },
   logoBox: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
+    width: 64, height: 64, borderRadius: 18,
     backgroundColor: "#1e3a5f",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 12,
-    borderWidth: 2,
-    borderColor: "#f97316",
+    alignItems: "center", justifyContent: "center",
+    marginBottom: 12, borderWidth: 2, borderColor: "#f97316",
   },
   brand: {
-    fontSize: 32,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    color: "#ffffff",
-    letterSpacing: -0.5,
-    marginBottom: 8,
+    fontSize: 32, fontWeight: "700", fontFamily: "Inter_700Bold",
+    color: "#ffffff", letterSpacing: -0.5, marginBottom: 8,
   },
   tagline: {
-    fontSize: 15,
-    color: "#94a3b8",
-    textAlign: "center",
-    lineHeight: 22,
-    fontFamily: "Inter_400Regular",
+    fontSize: 15, color: "#94a3b8", textAlign: "center",
+    lineHeight: 22, fontFamily: "Inter_400Regular",
   },
-  rolesSection: {
-    gap: 10,
-    marginBottom: 28,
+
+  sectionLabel: {
+    fontSize: 10, fontFamily: "Inter_600SemiBold", letterSpacing: 1.3,
+    color: "#64748b", marginBottom: 12, textAlign: "center",
   },
-  rolePrompt: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    marginBottom: 8,
-    textAlign: "center",
+
+  demoCards: { gap: 10, marginBottom: 28 },
+  demoCard: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: "#1e293b", borderRadius: 14,
+    padding: 14, gap: 12, borderWidth: 1, borderColor: "#334155",
   },
-  roleCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#1e293b",
-    borderRadius: 14,
-    padding: 16,
-    gap: 14,
-    borderWidth: 1,
-    borderColor: "#334155",
+  demoPill: {
+    position: "absolute", top: 8, right: 8,
+    paddingHorizontal: 7, paddingVertical: 2,
+    borderRadius: 6, borderWidth: 1,
   },
-  roleIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
+  demoPillText: { fontSize: 9, fontFamily: "Inter_700Bold", letterSpacing: 0.5 },
+  demoCardIcon: {
+    width: 42, height: 42, borderRadius: 11,
+    alignItems: "center", justifyContent: "center",
   },
-  roleText: {
-    flex: 1,
-    gap: 3,
+  demoCardText: { flex: 1 },
+  demoCardTitle: {
+    fontSize: 14, fontWeight: "700", fontFamily: "Inter_700Bold",
+    color: "#f1f5f9", marginBottom: 2,
   },
-  roleTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    color: "#f1f5f9",
+  demoCardSubtitle: {
+    fontSize: 11, fontFamily: "Inter_400Regular",
+    color: "#94a3b8", lineHeight: 15,
   },
-  roleSubtitle: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    color: "#94a3b8",
-    lineHeight: 17,
-  },
+
   dividerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 16,
-    gap: 12,
+    flexDirection: "row", alignItems: "center",
+    marginBottom: 24, gap: 12,
   },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: "#334155",
-  },
+  dividerLine: { flex: 1, height: 1, backgroundColor: "#334155" },
   dividerText: {
-    fontSize: 12,
-    color: "#64748b",
-    fontFamily: "Inter_400Regular",
+    fontSize: 11, color: "#64748b", fontFamily: "Inter_600SemiBold", letterSpacing: 1,
   },
-  demoSection: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 28,
-    justifyContent: "center",
+
+  authButtons: { flexDirection: "row", gap: 10 },
+  signupBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 7, borderRadius: 12, height: 52,
   },
-  demoBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1.5,
+  signupBtnText: {
+    color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold",
   },
-  demoBtnText: {
-    fontSize: 12,
-    fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
+  loginBtn: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 7, borderRadius: 12, height: 52,
+    borderWidth: 1.5, backgroundColor: "transparent",
   },
-  loginLink: {
-    alignItems: "center",
-  },
-  loginLinkText: {
-    fontSize: 14,
-    color: "#94a3b8",
-    fontFamily: "Inter_400Regular",
-  },
+  loginBtnText: { fontSize: 15, fontWeight: "600", fontFamily: "Inter_600SemiBold" },
 });

@@ -1,0 +1,54 @@
+Add a seamless way to switch between demo mode and real account signup/login from anywhere in the app.
+Read these files before touching anything:
+
+artifacts/buildflow/app/onboarding/index.tsx
+artifacts/buildflow/app/onboarding/signup.tsx
+artifacts/buildflow/app/onboarding/login.tsx
+artifacts/buildflow/app/(tabs)/profile.tsx
+artifacts/buildflow/context/AuthContext.tsx
+
+
+Fix 1 — Onboarding screen shows both options clearly
+On app/onboarding/index.tsx, redesign the role selection screen so it has two clearly separated sections:
+Section 1 at the top labeled "Try a Demo" in small muted uppercase text. Below it the three role cards — Client, Builder, Contractor — exactly as they are now. Each card has a small "DEMO" pill badge in the top right corner so it's obvious these are demo accounts. Tapping any card logs in as that demo role and goes to the home screen.
+A divider line with "OR" centered on it between the two sections.
+Section 2 at the bottom labeled "Create your account" in small muted uppercase text. Two buttons side by side:
+
+"Sign Up" — orange filled button — navigates to the signup screen
+"Log In" — ghost button with orange border — navigates to the login screen
+
+
+Fix 2 — Profile tab shows upgrade prompt when in demo mode
+In app/(tabs)/profile.tsx, detect if the current user is a demo account by checking if their id is one of "builder-1", "contractor-1", or "client-1".
+If they are on a demo account, show a prominent banner at the top of the profile screen — above everything else — with an orange background:
+
+Text: "You're exploring in Demo Mode"
+Subtext: "Create a real account to save your projects and invite your team"
+A white "Create Real Account" button that navigates to app/onboarding/signup.tsx with the same role pre-selected
+A "Log In instead" text link below the button
+
+If they are on a real account, do not show this banner at all.
+
+Fix 3 — Signup screen accepts pre-selected role
+Update app/onboarding/signup.tsx so it accepts an optional role param from the URL — e.g. router.push({ pathname: "/onboarding/signup", params: { role: "builder" } }).
+If the role param is present, pre-select that role in the signup form and show it as a locked pill that cannot be changed — with a small note: "Signing up as Builder." If no role param is present, show the role selector as normal so the user can choose.
+
+Fix 4 — After real signup, demo data is not shown
+When a user completes real signup and lands on the home screen, confirm they see the empty state for their role — not the demo projects. The demo data filter from the previous prompt should handle this, but confirm it works correctly after signup by checking that getUserProjects returns an empty array for a brand new real user.
+If it still shows demo data, add an explicit check in AppDataContext.tsx: if the authenticated user's id does not start with "builder-1", "contractor-1", or "client-1", fetch data from the API only and never fall back to any local seed data.
+
+Fix 5 — Easy switching in dev mode
+In __DEV__ mode only, add a small "Switch Demo Role" option at the bottom of the Profile tab below the sign out button. It shows three small pill buttons — Client, Builder, Contractor — that instantly switch the demo account without going back to onboarding. This is purely for development testing and must be wrapped in if (__DEV__) so it never appears in production.
+
+After all fixes, test this exact flow:
+
+Open app → see role selection screen with both Try Demo and Create Account sections
+Tap Builder demo card → lands on builder home with demo data
+Go to Profile → see the Demo Mode banner
+Tap "Create Real Account" → lands on signup with Builder pre-selected
+Complete signup with a real email → lands on empty builder home screen with no demo data
+Sign out → back to onboarding screen
+Tap Log In → log back in with the real account → empty home screen again
+In dev mode, tap Switch Demo Role → Client → instantly switches to client demo view
+
+Run pnpm run typecheck and fix all errors before finishing.
