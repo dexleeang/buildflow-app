@@ -1,0 +1,39 @@
+PROMPT 3 OF 3 — Bug Fixes + Verification
+
+Read the current state of artifacts/buildflow/app/(tabs)/index.tsx, artifacts/buildflow/app/(tabs)/messages.tsx, and artifacts/buildflow/context/AppDataContext.tsx fully before writing any code.
+Rules:
+
+Fix every bug completely — no partial fixes
+Run pnpm run typecheck at the end and fix all TypeScript errors
+Do not break any existing functionality
+
+
+BUG 1 — Dead compose button in Messages
+In app/(tabs)/messages.tsx the compose button (pencil icon in the header) has no onPress handler — tapping it does nothing. Wire it up to open a bottom sheet modal that shows the user's active projects as a list. Each project shows its name and address. Tapping a project navigates to /project/:id/messages. Title the sheet "New Message — Select a Project." If the user has only one project, skip the sheet and navigate directly to that project's messages.
+
+BUG 2 — Wrong project activation when proposal is signed
+In AppDataContext.tsx the updateProposalStatus function currently activates ALL planning projects belonging to a builder when any proposal is accepted. Fix it so only the specific project linked to the proposal changes to active. Add a projectId field to the Proposal interface if it does not already exist. In the status update logic, only activate the project whose id matches proposal.projectId. If proposal.projectId is null or undefined, do not activate any project.
+Also fix the same logic in the PATCH /proposals/:id/status API endpoint created in Prompt 1 — apply the same single-project activation rule server-side.
+
+BUG 3 — CreateUpdateSheet uses hardcoded first project
+In app/(tabs)/index.tsx the ContractorHome component passes projects[0].id hardcoded to CreateUpdateSheet. Replace this with the activeProjectId prop already passed into ContractorHome, falling back to projects[0].id only if activeProjectId is null.
+
+BUG 4 — Active project not shared across tabs
+Create artifacts/buildflow/context/ActiveProjectContext.tsx — a simple context that stores activeProjectId (string or null) and setActiveProjectId. Wrap the entire app with this provider in app/_layout.tsx alongside the existing providers.
+Replace the local useState for activeProjectId in HomeScreen with useActiveProject() from this new context.
+Import and use useActiveProject() in the Schedule tab, Messages tab, and Projects tab so they all reflect the same selected project. Each tab should filter its content to show data for the active project when one is selected.
+
+BUG 5 — Duplicate UPDATE_CATEGORIES
+The UPDATE_CATEGORIES array is defined identically in app/(tabs)/schedule.tsx and app/project/[id]/index.tsx. Move it to context/AppDataContext.tsx as an exported constant. Remove the local definitions from both files and import from AppDataContext instead.
+
+FINAL VERIFICATION
+After all bugs are fixed, run these checks and fix anything that fails:
+
+Run pnpm run typecheck — zero errors allowed
+Confirm the DevRoleSwitcher only renders when __DEV__ is true
+Confirm no console.log statements print token values or password hashes anywhere
+Confirm all API routes return correct HTTP status codes for error cases
+Confirm the following flow works with demo data: builder logs in → posts a daily update → log out → client logs in → sees the same update on their device
+
+Report the result of each check. Fix any failures before marking complete.
+

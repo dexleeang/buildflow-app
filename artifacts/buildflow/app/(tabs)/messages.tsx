@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import React, { useState } from "react";
 import {
   FlatList,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -15,14 +16,17 @@ import { useColors } from "@/hooks/useColors";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
+import { useActiveProject } from "@/context/ActiveProjectContext";
 
 export default function MessagesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { getUserProjects, getProjectMessages, getProjectById } = useAppData();
+  const { activeProjectId } = useActiveProject();
 
   const [search, setSearch] = useState("");
+  const [showProjectPicker, setShowProjectPicker] = useState(false);
 
   if (!user) return null;
 
@@ -74,6 +78,17 @@ export default function MessagesScreen() {
           <VoiceMicButton />
           <Pressable
             style={[styles.composeBtn, { backgroundColor: colors.primary }]}
+            onPress={() => {
+              if (projects.length === 0) return;
+              const target = activeProjectId
+                ? projects.find((p) => p.id === activeProjectId) ?? projects[0]
+                : projects[0];
+              if (projects.length === 1) {
+                router.push(`/project/${target.id}/messages` as any);
+              } else {
+                setShowProjectPicker(true);
+              }
+            }}
           >
             <Ionicons name="create-outline" size={18} color="#fff" />
           </Pressable>
@@ -203,6 +218,42 @@ export default function MessagesScreen() {
           <View style={[styles.separator, { backgroundColor: colors.border }]} />
         )}
       />
+
+      <Modal
+        visible={showProjectPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowProjectPicker(false)}
+      >
+        <Pressable style={styles.pickerOverlay} onPress={() => setShowProjectPicker(false)}>
+          <View style={[styles.pickerSheet, { backgroundColor: colors.navBackground }]}>
+            <View style={styles.pickerHandle} />
+            <Text style={[styles.pickerTitle, { color: colors.foreground }]}>New Message — Select a Project</Text>
+            {projects.map((p) => (
+              <Pressable
+                key={p.id}
+                style={({ pressed }) => [
+                  styles.pickerItem,
+                  { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.85 : 1 },
+                ]}
+                onPress={() => {
+                  setShowProjectPicker(false);
+                  router.push(`/project/${p.id}/messages` as any);
+                }}
+              >
+                <View style={[styles.pickerAvatar, { backgroundColor: colors.secondary }]}>
+                  <Ionicons name="business-outline" size={16} color="#fff" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.pickerName, { color: colors.foreground }]} numberOfLines={1}>{p.name}</Text>
+                  <Text style={[styles.pickerAddr, { color: colors.mutedForeground }]} numberOfLines={1}>{p.address}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={14} color={colors.mutedForeground} />
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -298,5 +349,56 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     textAlign: "center",
     lineHeight: 20,
+  },
+  pickerOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    justifyContent: "flex-end",
+  },
+  pickerSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 40,
+    gap: 12,
+  },
+  pickerHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#334155",
+    alignSelf: "center",
+    marginBottom: 4,
+  },
+  pickerTitle: {
+    fontSize: 16,
+    fontFamily: "Inter_700Bold",
+    fontWeight: "700",
+    marginBottom: 4,
+  },
+  pickerItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+  },
+  pickerAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pickerName: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
+  },
+  pickerAddr: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
   },
 });

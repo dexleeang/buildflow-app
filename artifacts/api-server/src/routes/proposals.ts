@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { db, proposalsTable } from "@workspace/db";
+import { db, proposalsTable, projectsTable } from "@workspace/db";
 import { eq, or, sql, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { anthropic } from "@workspace/integrations-anthropic-ai";
@@ -162,6 +162,14 @@ router.patch("/proposals/:id/status", async (req: Request, res: Response): Promi
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [row] = await db.update(proposalsTable).set(updates as any).where(eq(proposalsTable.id, proposalId)).returning();
+
+    if (status === "accepted" && existing.projectId) {
+      await db
+        .update(projectsTable)
+        .set({ status: "active" })
+        .where(eq(projectsTable.id, existing.projectId));
+    }
+
     res.json(normalizeProposal(row));
   } catch (err) {
     req.log.error({ err }, "PATCH /proposals/:id/status failed");

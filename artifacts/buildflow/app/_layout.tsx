@@ -16,6 +16,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { AppDataProvider } from "@/context/AppDataContext";
+import { ActiveProjectProvider } from "@/context/ActiveProjectContext";
 import { VoiceAssistantProvider } from "@/context/VoiceAssistantContext";
 import { VoiceOverlay } from "@/components/VoiceOverlay";
 import { DevRoleSwitcher } from "@/components/DevRoleSwitcher";
@@ -75,6 +76,7 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <AppDataProvider>
+              <ActiveProjectProvider>
               <VoiceAssistantProvider>
                 <GestureHandlerRootView style={{ flex: 1 }}>
                   <KeyboardProvider>
@@ -84,6 +86,7 @@ export default function RootLayout() {
                   </KeyboardProvider>
                 </GestureHandlerRootView>
               </VoiceAssistantProvider>
+              </ActiveProjectProvider>
             </AppDataProvider>
           </AuthProvider>
         </QueryClientProvider>

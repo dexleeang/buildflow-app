@@ -14,23 +14,10 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
-import { useAppData, type DailyUpdate, type UpdateCategory, type Message, type DrawingCategory, DRAWING_CATEGORIES, DRAWING_CATEGORY_LABELS } from "@/context/AppDataContext";
+import { useAppData, type DailyUpdate, type UpdateCategory, type Message, type DrawingCategory, DRAWING_CATEGORIES, DRAWING_CATEGORY_LABELS, UPDATE_CATEGORIES } from "@/context/AppDataContext";
 import { StatusBadge } from "@/components/StatusBadge";
 import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
 import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
-
-const UPDATE_CATEGORIES: { key: UpdateCategory; label: string; icon: string; color: string }[] = [
-  { key: "framing", label: "Framing", icon: "construct-outline", color: "#b45309" },
-  { key: "electrical", label: "Electrical", icon: "flash-outline", color: "#d97706" },
-  { key: "plumbing", label: "Plumbing", icon: "water-outline", color: "#1d4ed8" },
-  { key: "hvac", label: "HVAC", icon: "thermometer-outline", color: "#0f766e" },
-  { key: "roofing", label: "Roofing", icon: "home-outline", color: "#92400e" },
-  { key: "foundation", label: "Foundation", icon: "layers-outline", color: "#6d28d9" },
-  { key: "finishing", label: "Finishing", icon: "brush-outline", color: "#7c3aed" },
-  { key: "milestone", label: "Milestone", icon: "trophy-outline", color: "#065f46" },
-  { key: "issue", label: "Issue", icon: "warning-outline", color: "#dc2626" },
-  { key: "general", label: "General", icon: "camera-outline", color: "#475569" },
-];
 
 const BASE_TABS = [
   { key: "overview", label: "Overview" },

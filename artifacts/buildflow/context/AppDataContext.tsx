@@ -250,8 +250,22 @@ export interface ProposalAuditEntry {
 
 export type ProjectType = "new_build" | "renovation" | "addition" | "commercial" | "other";
 
+export const UPDATE_CATEGORIES: { key: UpdateCategory; label: string; icon: string; color: string }[] = [
+  { key: "framing",     label: "Framing",     icon: "construct-outline",    color: "#b45309" },
+  { key: "electrical",  label: "Electrical",  icon: "flash-outline",        color: "#d97706" },
+  { key: "plumbing",    label: "Plumbing",    icon: "water-outline",        color: "#1d4ed8" },
+  { key: "hvac",        label: "HVAC",        icon: "thermometer-outline",  color: "#0f766e" },
+  { key: "roofing",     label: "Roofing",     icon: "home-outline",         color: "#92400e" },
+  { key: "foundation",  label: "Foundation",  icon: "layers-outline",       color: "#6d28d9" },
+  { key: "finishing",   label: "Finishing",   icon: "brush-outline",        color: "#7c3aed" },
+  { key: "milestone",   label: "Milestone",   icon: "trophy-outline",       color: "#065f46" },
+  { key: "issue",       label: "Issue",       icon: "warning-outline",      color: "#dc2626" },
+  { key: "general",     label: "General",     icon: "camera-outline",       color: "#475569" },
+];
+
 export interface Proposal {
   id: string;
+  projectId?: string;
   senderId: string;
   senderName: string;
   recipientClientName: string;
@@ -1009,9 +1023,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       } else if (status === "changes_requested" && extra?.changesNote) {
         auditEntry = { id: `pal-${Date.now()}`, event: `Revision requested by ${proposal?.recipientClientName ?? "Client"}`, actor: proposal?.recipientClientName ?? "Client", timestamp: now, note: extra.changesNote };
       }
-      setData((prev) => ({
-        ...prev,
-        proposals: prev.proposals.map((p) =>
+      setData((prev) => {
+        const updatedProposals = prev.proposals.map((p) =>
           p.id === id
             ? {
                 ...p,
@@ -1025,8 +1038,17 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
                 auditLog: auditEntry ? [...(p.auditLog ?? []), auditEntry] : (p.auditLog ?? []),
               }
             : p
-        ),
-      }));
+        );
+        const updatedProjects =
+          status === "accepted" && proposal?.projectId
+            ? prev.projects.map((proj) =>
+                proj.id === proposal.projectId && proj.status === "planning"
+                  ? { ...proj, status: "active" as ProjectStatus }
+                  : proj
+              )
+            : prev.projects;
+        return { ...prev, proposals: updatedProposals, projects: updatedProjects };
+      });
       apiFetch(`/proposals/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, ...extra }) })
         .then((r) => { if (!r.ok) throw new Error(); })
         .catch(() => {

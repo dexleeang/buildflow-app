@@ -14,6 +14,7 @@ import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
 import { VoiceMicButton } from "@/components/VoiceMicButton";
 import { useAppData } from "@/context/AppDataContext";
+import { useActiveProject } from "@/context/ActiveProjectContext";
 import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
 import { useNotifications } from "@/hooks/useNotifications";
 import { ProjectDrawer } from "@/components/ProjectDrawer";
@@ -775,7 +776,7 @@ function ContractorHome({ onMenuPress, activeProjectId }: { onMenuPress: () => v
     {projects.length > 0 && (
       <CreateUpdateSheet
         visible={showPostUpdate}
-        projectId={projects[0].id}
+        projectId={activeProjectId ?? projects[0].id}
         onClose={() => setShowPostUpdate(false)}
       />
     )}
@@ -857,8 +858,8 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const colors = useColors();
   const { showBanner, dismissBanner } = useNotifications();
+  const { activeProjectId, setActiveProjectId } = useActiveProject();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [newProjectSheetOpen, setNewProjectSheetOpen] = useState(false);
 
   if (!user) return null;
