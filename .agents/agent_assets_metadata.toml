@@ -23,3 +23,9 @@ id = "16rkR6wnbcCJ_Zan_V4IU"
 uri = "file://buildflow-project.zip"
 type = "unspecified"
 title = "buildflow-project.zip"
+
+[[outputs]]
+id = "FRZ1famRI-klhDsscpm3D"
+uri = "file://buildflow-full.tar.gz"
+type = "unspecified"
+title = "BuildFlow — Full Project Source"
