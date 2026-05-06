@@ -6,6 +6,7 @@ import React, {
   useEffect,
   useState,
 } from "react";
+import { router } from "expo-router";
 import { apiFetch, storeToken, clearToken, getToken } from "../lib/api";
 
 export type UserRole = "client" | "builder" | "contractor";
@@ -136,6 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     await AsyncStorage.multiRemove(ALL_STORAGE_KEYS);
     setUser(null);
+    router.replace("/onboarding");
   }, []);
 
   return (

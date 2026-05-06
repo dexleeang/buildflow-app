@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAppData } from "@/context/AppDataContext";
+import { apiFetch, safeJson } from "@/lib/api";
 
 const PROJECT_TYPES = [
   "Residential New Build",
@@ -46,7 +47,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Step = 1 | 2 | 3;
+type Step = 1 | 2 | 3 | 4;
 
 interface FormState {
   name: string;
@@ -60,6 +61,14 @@ interface FormState {
   stage: string;
   clientEmail: string;
   clientName: string;
+}
+
+interface ContractorRow {
+  id: string;
+  fullName: string;
+  email: string;
+  companyName?: string | null;
+  workedWithBuilder: boolean;
 }
 
 const today = new Date().toISOString().split("T")[0];
@@ -93,6 +102,32 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
   const [showStageSheet, setShowStageSheet] = useState(false);
   const [createdProjectId, setCreatedProjectId] = useState<string | null>(null);
 
+  // Step 3 — contractor selection
+  const [contractors, setContractors] = useState<ContractorRow[]>([]);
+  const [contractorSearch, setContractorSearch] = useState("");
+  const [selectedContractors, setSelectedContractors] = useState<Set<string>>(new Set());
+  const [pendingEmails, setPendingEmails] = useState<string[]>([]);
+  const [emailInput, setEmailInput] = useState("");
+  const [contractorLoading, setContractorLoading] = useState(false);
+  const [invitingContractors, setInvitingContractors] = useState(false);
+
+  const loadContractors = useCallback(async () => {
+    setContractorLoading(true);
+    try {
+      const res = await apiFetch("/contractors/available");
+      const data = await safeJson<ContractorRow[]>(res);
+      setContractors(data);
+    } catch {
+      setContractors([]);
+    } finally {
+      setContractorLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (step === 3) loadContractors();
+  }, [step, loadContractors]);
+
   function updateForm(key: keyof FormState, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
   }
@@ -103,6 +138,11 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
     setInviteCode(null);
     setInviteEmailFailed(false);
     setCreatedProjectId(null);
+    setContractors([]);
+    setContractorSearch("");
+    setSelectedContractors(new Set());
+    setPendingEmails([]);
+    setEmailInput("");
     onClose();
   }
 
@@ -159,7 +199,6 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
   }
 
   async function sendClientInvite(projectId: string, email: string): Promise<string> {
-    const { apiFetch, safeJson } = await import("@/lib/api");
     const res = await apiFetch("/invites", {
       method: "POST",
       body: JSON.stringify({ projectId, role: "client", email }),
@@ -169,7 +208,87 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
     return data.code;
   }
 
+  function toggleContractor(id: string) {
+    setSelectedContractors((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function addPendingEmail() {
+    const email = emailInput.trim().toLowerCase();
+    if (!email || pendingEmails.includes(email)) { setEmailInput(""); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      Alert.alert("Invalid email", "Please enter a valid email address.");
+      return;
+    }
+    setPendingEmails((prev) => [...prev, email]);
+    setEmailInput("");
+  }
+
+  function removePendingEmail(email: string) {
+    setPendingEmails((prev) => prev.filter((e) => e !== email));
+  }
+
+  async function handleInviteAndContinue() {
+    if (selectedContractors.size === 0 && pendingEmails.length === 0) {
+      setStep(4);
+      return;
+    }
+    if (!createdProjectId) { setStep(4); return; }
+    setInvitingContractors(true);
+    try {
+      const invitePromises: Promise<unknown>[] = [];
+
+      for (const contractorId of selectedContractors) {
+        const contractor = contractors.find((c) => c.id === contractorId);
+        invitePromises.push(
+          apiFetch("/invites", {
+            method: "POST",
+            body: JSON.stringify({
+              projectId: createdProjectId,
+              role: "contractor",
+              email: contractor?.email,
+            }),
+          }).catch(() => null),
+        );
+      }
+
+      for (const email of pendingEmails) {
+        invitePromises.push(
+          apiFetch("/invites", {
+            method: "POST",
+            body: JSON.stringify({ projectId: createdProjectId, role: "contractor", email }),
+          }).catch(() => null),
+        );
+      }
+
+      await Promise.all(invitePromises);
+    } catch {
+      // non-fatal
+    } finally {
+      setInvitingContractors(false);
+      setStep(4);
+    }
+  }
+
   const paddingTop = Platform.OS === "web" ? insets.top + 67 : insets.top + 16;
+
+  const stepTitles: Record<Step, string> = {
+    1: "Project Details",
+    2: "Invite Client",
+    3: "Add your team",
+    4: "Project Created!",
+  };
+
+  const filteredContractors = contractors
+    .filter((c) => {
+      const q = contractorSearch.toLowerCase();
+      return !q || c.fullName.toLowerCase().includes(q) || (c.companyName ?? "").toLowerCase().includes(q);
+    })
+    .sort((a, b) => (b.workedWithBuilder ? 1 : 0) - (a.workedWithBuilder ? 1 : 0));
 
   return (
     <>
@@ -186,14 +305,14 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
                 <Ionicons name="close" size={22} color={colors.mutedForeground} />
               </Pressable>
               <Text style={[styles.headerTitle, { color: colors.foreground }]}>
-                {step === 1 ? "Project Details" : step === 2 ? "Invite Client" : "Project Created!"}
+                {stepTitles[step]}
               </Text>
               <View style={{ width: 22 }} />
             </View>
 
-            {/* Step indicator */}
+            {/* Step indicator — 4 dots */}
             <View style={[styles.stepBar, { backgroundColor: colors.navBackground }]}>
-              {([1, 2, 3] as Step[]).map((s) => (
+              {([1, 2, 3, 4] as Step[]).map((s) => (
                 <View
                   key={s}
                   style={[
@@ -365,8 +484,126 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
                 </View>
               )}
 
-              {/* STEP 3 — Success */}
+              {/* STEP 3 — Add Contractors */}
               {step === 3 && (
+                <View style={styles.stepContent}>
+                  <Text style={[styles.stepTitle, { color: colors.foreground }]}>Add your team</Text>
+                  <Text style={[styles.stepSub, { color: colors.mutedForeground }]}>
+                    Invite contractors to this project
+                  </Text>
+
+                  {/* Search */}
+                  <View style={[styles.searchRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                    <Ionicons name="search-outline" size={16} color={colors.mutedForeground} />
+                    <TextInput
+                      style={[styles.searchInput, { color: colors.foreground }]}
+                      value={contractorSearch}
+                      onChangeText={setContractorSearch}
+                      placeholder="Search by name or company…"
+                      placeholderTextColor={colors.mutedForeground}
+                    />
+                  </View>
+
+                  {/* Contractor list */}
+                  {contractorLoading ? (
+                    <ActivityIndicator color="#f97316" style={{ marginVertical: 20 }} />
+                  ) : filteredContractors.length === 0 ? (
+                    <Text style={[styles.emptyHint, { color: colors.mutedForeground }]}>
+                      {contractorSearch ? "No contractors match your search." : "No contractors found in the system yet."}
+                    </Text>
+                  ) : (
+                    filteredContractors.map((c) => {
+                      const selected = selectedContractors.has(c.id);
+                      return (
+                        <Pressable
+                          key={c.id}
+                          onPress={() => toggleContractor(c.id)}
+                          style={({ pressed }) => [
+                            styles.contractorRow,
+                            {
+                              backgroundColor: selected ? "#f9731610" : colors.card,
+                              borderColor: selected ? "#f97316" : colors.border,
+                              opacity: pressed ? 0.85 : 1,
+                            },
+                          ]}
+                        >
+                          <View style={[styles.avatar, { backgroundColor: selected ? "#f97316" : colors.muted }]}>
+                            <Text style={[styles.avatarText, { color: selected ? "#fff" : colors.mutedForeground }]}>
+                              {c.fullName.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
+                            </Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <View style={styles.contractorNameRow}>
+                              <Text style={[styles.contractorName, { color: colors.foreground }]}>{c.fullName}</Text>
+                              {c.workedWithBuilder && (
+                                <View style={styles.workedPill}>
+                                  <Text style={styles.workedPillText}>Worked with you</Text>
+                                </View>
+                              )}
+                            </View>
+                            {c.companyName ? (
+                              <Text style={[styles.contractorCompany, { color: colors.mutedForeground }]}>{c.companyName}</Text>
+                            ) : null}
+                          </View>
+                          <View style={[
+                            styles.checkbox,
+                            {
+                              backgroundColor: selected ? "#f97316" : "transparent",
+                              borderColor: selected ? "#f97316" : colors.border,
+                            },
+                          ]}>
+                            {selected && <Ionicons name="checkmark" size={13} color="#fff" />}
+                          </View>
+                        </Pressable>
+                      );
+                    })
+                  )}
+
+                  {/* Add by email */}
+                  <Text style={[styles.fieldLabel, { color: colors.mutedForeground, marginTop: 16 }]}>
+                    Add by email
+                  </Text>
+                  <Text style={[styles.skipHint, { color: colors.mutedForeground, marginTop: 0, marginBottom: 8 }]}>
+                    Invite a contractor not yet in the system
+                  </Text>
+                  <View style={styles.emailRow}>
+                    <TextInput
+                      style={[styles.emailInput, { backgroundColor: colors.card, color: colors.foreground, borderColor: colors.border }]}
+                      value={emailInput}
+                      onChangeText={setEmailInput}
+                      placeholder="contractor@company.com"
+                      placeholderTextColor={colors.mutedForeground}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      onSubmitEditing={addPendingEmail}
+                      returnKeyType="done"
+                    />
+                    <Pressable
+                      onPress={addPendingEmail}
+                      style={({ pressed }) => [styles.addEmailBtn, { opacity: pressed ? 0.8 : 1 }]}
+                    >
+                      <Text style={styles.addEmailBtnText}>Add</Text>
+                    </Pressable>
+                  </View>
+
+                  {/* Pending email pills */}
+                  {pendingEmails.length > 0 && (
+                    <View style={styles.pillsRow}>
+                      {pendingEmails.map((email) => (
+                        <View key={email} style={[styles.pill, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                          <Text style={[styles.pillText, { color: colors.foreground }]} numberOfLines={1}>{email}</Text>
+                          <Pressable onPress={() => removePendingEmail(email)} hitSlop={6}>
+                            <Ionicons name="close-circle" size={15} color={colors.mutedForeground} />
+                          </Pressable>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* STEP 4 — Success */}
+              {step === 4 && (
                 <View style={styles.stepContent}>
                   <View style={styles.successIcon}>
                     <Ionicons name="checkmark-circle" size={72} color="#22c55e" />
@@ -378,7 +615,6 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
                     {form.name} is ready. Start adding your team, schedule, and documents.
                   </Text>
 
-                  {/* Invite code box — shown when email was sent successfully */}
                   {inviteCode && !inviteEmailFailed && (
                     <View style={[styles.codeBox, { backgroundColor: colors.card, borderColor: "#f97316" + "50" }]}>
                       <Text style={[styles.codeLabel, { color: colors.mutedForeground }]}>CLIENT INVITE CODE</Text>
@@ -391,7 +627,6 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
                     </View>
                   )}
 
-                  {/* Invite email failed — show manual sharing guidance */}
                   {inviteEmailFailed && (
                     <View style={[styles.codeBox, { backgroundColor: colors.card, borderColor: "#f59e0b50" }]}>
                       <Ionicons name="mail-unread-outline" size={28} color="#f59e0b" />
@@ -402,7 +637,6 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
                     </View>
                   )}
 
-                  {/* No email provided */}
                   {!inviteCode && !inviteEmailFailed && form.clientEmail && (
                     <View style={[styles.codeBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
                       <Text style={[styles.codeHint, { color: colors.mutedForeground }]}>
@@ -451,6 +685,35 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
                 </View>
               )}
               {step === 3 && (
+                <View style={styles.footerRow}>
+                  <Pressable
+                    style={({ pressed }) => [styles.btnSecondary, { borderColor: colors.border, opacity: pressed ? 0.75 : 1 }]}
+                    onPress={() => setStep(4)}
+                    disabled={invitingContractors}
+                  >
+                    <Text style={[styles.btnSecondaryText, { color: colors.mutedForeground }]}>Skip for now</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [styles.btnPrimary, { flex: 1, opacity: pressed || invitingContractors ? 0.85 : 1 }]}
+                    onPress={handleInviteAndContinue}
+                    disabled={invitingContractors}
+                  >
+                    {invitingContractors ? (
+                      <ActivityIndicator color="#fff" size="small" />
+                    ) : (
+                      <>
+                        <Text style={styles.btnPrimaryText}>
+                          {selectedContractors.size + pendingEmails.length > 0
+                            ? `Add & Continue (${selectedContractors.size + pendingEmails.length})`
+                            : "Add & Continue"}
+                        </Text>
+                        <Ionicons name="arrow-forward" size={16} color="#fff" />
+                      </>
+                    )}
+                  </Pressable>
+                </View>
+              )}
+              {step === 4 && (
                 <Pressable
                   style={({ pressed }) => [styles.btnPrimary, { opacity: pressed ? 0.85 : 1 }]}
                   onPress={handleClose}
@@ -464,7 +727,7 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Project Type picker — separated backdrop + sheet so inner taps work correctly */}
+      {/* Project Type picker */}
       <Modal
         visible={showTypeSheet}
         transparent
@@ -550,103 +813,144 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 6,
     paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#1e293b",
+    paddingBottom: 16,
   },
   stepDot: { height: 8, borderRadius: 4 },
   scroll: { flex: 1 },
   scrollContent: { padding: 20 },
   stepContent: { gap: 4 },
-  stepTitle: { fontSize: 22, fontWeight: "700", fontFamily: "Inter_700Bold", marginBottom: 6 },
-  stepSub: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 20, marginBottom: 20 },
-  fieldLabel: {
-    fontSize: 12,
-    fontFamily: "Inter_600SemiBold",
-    color: "#64748b",
-    letterSpacing: 0.5,
-    marginTop: 12,
-    marginBottom: 6,
-  },
+  stepTitle: { fontSize: 20, fontFamily: "Inter_700Bold", marginBottom: 4 },
+  stepSub: { fontSize: 14, fontFamily: "Inter_400Regular", marginBottom: 16, lineHeight: 20 },
+  fieldLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#94a3b8", marginBottom: 6, marginTop: 8 },
   input: {
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
     fontFamily: "Inter_400Regular",
     marginBottom: 4,
   },
-  textArea: { minHeight: 80 },
+  textArea: { minHeight: 80, textAlignVertical: "top" },
   selectInput: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   selectText: { fontSize: 15, fontFamily: "Inter_400Regular", flex: 1 },
-  row: { flexDirection: "row", gap: 10 },
-  infoBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 8,
-  },
+  row: { flexDirection: "row", gap: 12 },
+  infoBox: { flexDirection: "row", gap: 10, alignItems: "flex-start", borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 12 },
   infoText: { flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 19 },
-  skipHint: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17, marginTop: 8 },
-  successIcon: { alignItems: "center", paddingVertical: 32 },
-  codeBox: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 20,
-    alignItems: "center",
-    gap: 8,
-    marginTop: 16,
-  },
-  codeLabel: { fontSize: 10, fontFamily: "Inter_600SemiBold", letterSpacing: 1.5 },
-  codeValue: {
-    fontSize: 36,
-    fontWeight: "700",
-    fontFamily: "Inter_700Bold",
-    color: "#f97316",
-    letterSpacing: 6,
-  },
-  codeHint: { fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 17 },
-  footer: {
-    padding: 20,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
+  skipHint: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 4, marginBottom: 16 },
+  footer: { borderTopWidth: 1, padding: 16 },
   footerRow: { flexDirection: "row", gap: 10 },
   btnPrimary: {
-    backgroundColor: "#f97316",
-    borderRadius: 14,
-    paddingVertical: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-  },
-  btnPrimaryText: { color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Inter_700Bold" },
-  btnSecondary: {
-    borderWidth: 1,
-    borderRadius: 14,
+    backgroundColor: "#f97316",
+    borderRadius: 12,
     paddingVertical: 14,
-    paddingHorizontal: 18,
+  },
+  btnPrimaryText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  btnSecondary: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
   },
-  btnSecondaryText: { fontSize: 14, fontFamily: "Inter_500Medium" },
-  sheetOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 32, paddingTop: 12, maxHeight: "70%" },
-  sheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: "#475569", alignSelf: "center", marginBottom: 16 },
-  sheetTitle: { fontSize: 16, fontWeight: "600", fontFamily: "Inter_600SemiBold", paddingHorizontal: 20, marginBottom: 8 },
-  sheetRow: {
+  btnSecondaryText: { fontSize: 15, fontFamily: "Inter_500Medium" },
+  successIcon: { alignItems: "center", marginBottom: 12, marginTop: 20 },
+  codeBox: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 8, marginTop: 16, alignItems: "center" },
+  codeLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8 },
+  codeValue: { fontSize: 28, fontFamily: "Inter_700Bold", color: "#f97316", letterSpacing: 4 },
+  codeHint: { fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "center" },
+  sheetOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.4)" },
+  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: "60%" },
+  sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: "#94a3b8", alignSelf: "center", marginBottom: 16 },
+  sheetTitle: { fontSize: 16, fontFamily: "Inter_700Bold", marginBottom: 12 },
+  sheetRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14, borderBottomWidth: 1 },
+  sheetRowText: { fontSize: 15, fontFamily: "Inter_400Regular" },
+  // Step 3 — contractor styles
+  searchRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
   },
-  sheetRowText: { fontSize: 15, fontFamily: "Inter_400Regular" },
+  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
+  emptyHint: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", marginVertical: 20 },
+  contractorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { fontSize: 14, fontFamily: "Inter_700Bold" },
+  contractorNameRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  contractorName: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  contractorCompany: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  workedPill: {
+    backgroundColor: "#22c55e20",
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: "#22c55e",
+  },
+  workedPillText: { fontSize: 10, color: "#22c55e", fontFamily: "Inter_600SemiBold" },
+  checkbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emailRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
+  emailInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+  },
+  addEmailBtn: {
+    backgroundColor: "#f97316",
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addEmailBtnText: { color: "#fff", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  pillsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    maxWidth: 220,
+  },
+  pillText: { fontSize: 12, fontFamily: "Inter_400Regular", flexShrink: 1 },
 });

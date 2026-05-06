@@ -1,0 +1,25 @@
+Fix these 3 remaining gaps. Read the existing files before touching anything.
+
+Fix 1 — PDF upload endpoint
+Install multer in the api-server package. Create POST /uploads/pdf in a new file artifacts/api-server/src/routes/uploads.ts. Accept multipart form data with a single file field named "file". Validate it is application/pdf and under 10MB — reject with 400 if not. Save to an uploads/ directory at the api-server root. Return { url: "/uploads/filename.pdf" }. Add static file serving in app.ts: app.use("/uploads", express.static("uploads")). Register the route in routes/index.ts. Add uploads/ to .gitignore.
+In RFPResponseModal.tsx, wire the "Upload PDF" button to call POST /uploads/pdf using the existing apiFetch wrapper with a FormData body. Show a loading spinner while uploading. On success store the returned URL and show the filename as a confirmation. On failure show an Alert: "PDF upload failed — please try again."
+
+Fix 2 — Add contractor selection as a real step in project creation
+In ProjectCreationFlow.tsx, change Step 3 from the success screen to a contractor invitation step. Move the success screen to Step 4. Update the step indicator to show 4 steps.
+Step 3 content — "Add Contractors":
+
+Title: "Add your team" subtitle: "Invite contractors to this project"
+On mount: call GET /contractors/available and store the result in local state
+Show a search TextInput to filter by name or company
+Scrollable list of contractors — each row has avatar initials, name, company name, and a checkbox. Contractors where workedWithBuilder: true appear first with a small green "Worked with you" pill badge
+Multi-select — builder can check as many as they want
+"Add by email" section below the list — a TextInput for entering a contractor email not yet in the system, with an "Add" button that adds it to a pending invites list shown as removable pills
+Two footer buttons: "Skip for now" (ghost) and "Add & Continue" (orange)
+Both buttons advance to Step 4 (success screen). "Add & Continue" first calls POST /invites for each selected contractor and each typed email before proceeding
+
+Step 4 is the existing success screen with invite code display — no changes needed there except updating the step number references from 3 to 4.
+
+Fix 3 — Logout navigates immediately to onboarding
+In AuthContext.tsx, import router from expo-router. In the logout function, after setUser(null), add router.replace("/onboarding"). This makes logout instant rather than waiting for the _layout.tsx guard to fire, eliminating any flash of authenticated content.
+
+Run pnpm run typecheck and fix all errors before finishing. Report what was built.

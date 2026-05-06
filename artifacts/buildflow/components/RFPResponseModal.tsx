@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,10 +13,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
-import { apiFetch, safeJson } from "@/lib/api";
+import { apiFetch, safeJson, getApiBaseUrl } from "@/lib/api";
 
 interface LineItem {
   id: string;
@@ -71,6 +73,9 @@ export function RFPResponseModal({ rfpId, projectName, visible, onClose, onSubmi
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const [pdfUploading, setPdfUploading] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfFilename, setPdfFilename] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!rfpId) return;
@@ -98,6 +103,9 @@ export function RFPResponseModal({ rfpId, projectName, visible, onClose, onSubmi
     setSubmitting(false);
     setSuccess(false);
     setFocusedField(null);
+    setPdfUploading(false);
+    setPdfUrl(null);
+    setPdfFilename(null);
   }
 
   function handleClose() {
@@ -117,6 +125,44 @@ export function RFPResponseModal({ rfpId, projectName, visible, onClose, onSubmi
     setLineItems((prev) => prev.filter((li) => li.id !== id));
   }
 
+  async function handleUploadPdf() {
+    if (Platform.OS === "web") {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "application/pdf";
+      input.onchange = async (e) => {
+        const file = (e.target as HTMLInputElement).files?.[0];
+        if (!file) return;
+        setPdfUploading(true);
+        try {
+          const formData = new FormData();
+          formData.append("file", file);
+          const token = await AsyncStorage.getItem("buildflow_jwt");
+          const baseUrl = getApiBaseUrl();
+          const res = await fetch(`${baseUrl}/uploads/pdf`, {
+            method: "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            body: formData,
+          });
+          if (!res.ok) {
+            const err = await res.json() as { error?: string };
+            throw new Error(err.error ?? "Upload failed");
+          }
+          const data = await res.json() as { url: string };
+          setPdfUrl(data.url);
+          setPdfFilename(file.name);
+        } catch {
+          Alert.alert("PDF upload failed — please try again.");
+        } finally {
+          setPdfUploading(false);
+        }
+      };
+      input.click();
+    } else {
+      Alert.alert("PDF Upload", "PDF upload is available in the web version. Please use the web app to attach documents.");
+    }
+  }
+
   async function handleSubmit() {
     if (!rfpId || !totalAmount || submitting) return;
     setSubmitting(true);
@@ -126,6 +172,7 @@ export function RFPResponseModal({ rfpId, projectName, visible, onClose, onSubmi
         body: JSON.stringify({
           totalAmount: parseInt(totalAmount, 10),
           notes: notes.trim() || undefined,
+          pdfUrl: pdfUrl ?? undefined,
           lineItems: lineItems
             .filter((li) => li.description.trim() && li.amount)
             .map((li) => ({ description: li.description.trim(), amount: parseInt(li.amount, 10) })),
@@ -306,6 +353,46 @@ export function RFPResponseModal({ rfpId, projectName, visible, onClose, onSubmi
                     onBlur={() => setFocusedField(null)}
                   />
 
+                  {/* PDF Attachment */}
+                  <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>Attach Quote PDF (optional)</Text>
+                  <Pressable
+                    onPress={handleUploadPdf}
+                    disabled={pdfUploading}
+                    style={({ pressed }) => [
+                      s.uploadBtn,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: pdfUrl ? "#22c55e" : colors.border,
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    {pdfUploading ? (
+                      <>
+                        <ActivityIndicator size="small" color="#f97316" />
+                        <Text style={[s.uploadBtnText, { color: colors.mutedForeground }]}>Uploading…</Text>
+                      </>
+                    ) : pdfUrl ? (
+                      <>
+                        <Ionicons name="checkmark-circle" size={18} color="#22c55e" />
+                        <Text style={[s.uploadBtnText, { color: "#22c55e" }]} numberOfLines={1}>
+                          {pdfFilename ?? "PDF attached"}
+                        </Text>
+                        <Pressable
+                          onPress={() => { setPdfUrl(null); setPdfFilename(null); }}
+                          hitSlop={8}
+                        >
+                          <Ionicons name="close-circle" size={16} color={colors.mutedForeground} />
+                        </Pressable>
+                      </>
+                    ) : (
+                      <>
+                        <Ionicons name="document-attach-outline" size={18} color="#f97316" />
+                        <Text style={[s.uploadBtnText, { color: "#f97316" }]}>Upload PDF</Text>
+                      </>
+                    )}
+                  </Pressable>
+
                   {/* Line Items */}
                   <Text style={[s.fieldLabel, { color: colors.mutedForeground }]}>Line Items (optional)</Text>
                   {lineItems.map((li) => (
@@ -397,23 +484,16 @@ const s = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 12, padding: 14, marginBottom: 12 },
   projectLabel: { fontSize: 12, fontFamily: "Inter_500Medium", marginBottom: 4 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  rfpTitle: { fontSize: 17, fontFamily: "Inter_600SemiBold", flex: 1 },
-  categoryPill: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 3 },
-  categoryText: { color: "#f97316", fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 },
-  metaText: { fontSize: 13, fontFamily: "Inter_400Regular" },
-  budgetRef: { fontSize: 13, fontFamily: "Inter_500Medium", marginTop: 8 },
-  sectionLabel: {
-    fontSize: 11,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-    marginBottom: 6,
-    marginTop: 4,
-  },
-  scopeText: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 22 },
-  divider: { borderTopWidth: 1, marginVertical: 20 },
-  fieldLabel: { fontSize: 13, fontFamily: "Inter_500Medium", marginBottom: 6, marginTop: 12 },
+  rfpTitle: { fontSize: 16, fontFamily: "Inter_700Bold", flex: 1 },
+  categoryPill: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
+  categoryText: { fontSize: 11, color: "#f97316", fontFamily: "Inter_600SemiBold" },
+  metaRow: { flexDirection: "row", alignItems: "center", marginTop: 8 },
+  metaText: { fontSize: 12, fontFamily: "Inter_400Regular", marginLeft: 4 },
+  budgetRef: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 8 },
+  sectionLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.5, marginBottom: 6, marginTop: 4 },
+  scopeText: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 21 },
+  divider: { borderTopWidth: 1, marginVertical: 12 },
+  fieldLabel: { fontSize: 13, fontFamily: "Inter_500Medium", marginBottom: 6, marginTop: 4 },
   input: {
     borderWidth: 1,
     borderRadius: 10,
@@ -421,24 +501,37 @@ const s = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 15,
     fontFamily: "Inter_400Regular",
+    marginBottom: 12,
   },
   textarea: {
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    fontSize: 15,
+    fontSize: 14,
     fontFamily: "Inter_400Regular",
+    marginBottom: 12,
     minHeight: 90,
   },
-  lineItemRow: {
+  uploadBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
     borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: 12,
+  },
+  uploadBtnText: { fontSize: 14, fontFamily: "Inter_500Medium", flex: 1 },
+  lineItemRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 10,
     padding: 10,
-    marginBottom: 6,
+    marginBottom: 8,
+    gap: 8,
   },
   lineItemDesc: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
   lineItemAmt: { width: 70, fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "right" },
@@ -451,26 +544,26 @@ const s = StyleSheet.create({
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    marginBottom: 8,
+    marginBottom: 16,
   },
-  addLineText: { color: "#f97316", fontSize: 14, fontFamily: "Inter_500Medium" },
+  addLineText: { fontSize: 14, color: "#f97316", fontFamily: "Inter_500Medium" },
   submitBtn: {
     backgroundColor: "#f97316",
     borderRadius: 12,
-    paddingVertical: 15,
+    paddingVertical: 14,
     alignItems: "center",
-    marginTop: 20,
+    marginTop: 4,
   },
-  submitText: { color: "#fff", fontSize: 16, fontFamily: "Inter_700Bold" },
+  submitText: { color: "#fff", fontSize: 16, fontFamily: "Inter_600SemiBold" },
   submittedHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 },
   submittedBadge: { flexDirection: "row", alignItems: "center", gap: 4 },
-  submittedBadgeText: { color: "#22c55e", fontSize: 12, fontFamily: "Inter_500Medium" },
-  totalLabel: { fontSize: 12, fontFamily: "Inter_500Medium", textTransform: "uppercase", letterSpacing: 0.4 },
-  totalValue: { fontSize: 22, fontFamily: "Inter_700Bold", marginTop: 4 },
+  submittedBadgeText: { fontSize: 12, color: "#22c55e", fontFamily: "Inter_500Medium" },
+  totalLabel: { fontSize: 12, fontFamily: "Inter_500Medium", marginBottom: 2 },
+  totalValue: { fontSize: 20, fontFamily: "Inter_700Bold" },
   successCard: {
     borderWidth: 1,
     borderRadius: 12,
-    padding: 24,
+    padding: 20,
     alignItems: "center",
     gap: 12,
     marginTop: 20,
