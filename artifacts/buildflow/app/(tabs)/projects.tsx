@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Modal,
   Platform,
@@ -24,8 +24,27 @@ import { CreateProposalModal } from "@/components/CreateProposalModal";
 import QuoteBuilderModal from "@/components/QuoteBuilderModal";
 import QuoteViewModal from "@/components/QuoteViewModal";
 import { ProjectCreationFlow } from "@/components/ProjectCreationFlow";
+import { RFPCreateModal } from "@/components/RFPCreateModal";
+import { RFPResponseModal } from "@/components/RFPResponseModal";
+import { router } from "expo-router";
+import { ActivityIndicator } from "react-native";
+import { apiFetch, safeJson } from "@/lib/api";
 
-type SubTab = "projects" | "approvals";
+type SubTab = "projects" | "approvals" | "rfps";
+
+interface RfpItem {
+  id: string;
+  projectId: string;
+  title: string;
+  tradeCategory: string;
+  stage: string;
+  dueDate: string;
+  status: string;
+  budgetEstimate?: number | null;
+  responseCount?: number;
+  inviteStatus?: string;
+  myResponse?: { id: string; totalAmount: number } | null;
+}
 
 export default function ProjectsScreen() {
   const colors = useColors();
@@ -47,6 +66,37 @@ export default function ProjectsScreen() {
   const [showQuoteBuilder, setShowQuoteBuilder] = useState(false);
   const [showProjectFlow, setShowProjectFlow] = useState(false);
   const [quoteViewState, setQuoteViewState] = useState<{ quoteId: string; approvalId: string } | null>(null);
+  const [showRFPCreate, setShowRFPCreate] = useState(false);
+  const [rfpList, setRfpList] = useState<RfpItem[]>([]);
+  const [rfpLoading, setRfpLoading] = useState(false);
+  const [rfpRefreshKey, setRfpRefreshKey] = useState(0);
+  const [selectedRfpId, setSelectedRfpId] = useState<string | null>(null);
+
+  const loadRFPs = useCallback(async () => {
+    if (!user || user.role === "client") return;
+    const userProjects = getUserProjects(user.id, user.role);
+    if (userProjects.length === 0) { setRfpList([]); return; }
+    setRfpLoading(true);
+    try {
+      const allRfps: RfpItem[] = [];
+      for (const p of userProjects.slice(0, 5)) {
+        const res = await apiFetch(`/rfps/project/${p.id}`);
+        if (res.ok) {
+          const items = await safeJson<RfpItem[]>(res);
+          allRfps.push(...items);
+        }
+      }
+      setRfpList(allRfps);
+    } catch {
+      setRfpList([]);
+    } finally {
+      setRfpLoading(false);
+    }
+  }, [user?.id, user?.role, rfpRefreshKey]);
+
+  useEffect(() => {
+    if (subTab === "rfps") loadRFPs();
+  }, [subTab, rfpRefreshKey, loadRFPs]);
 
   if (!user) return null;
 
@@ -126,9 +176,10 @@ export default function ProjectsScreen() {
       {/* Sub-tab bar */}
       <View style={[styles.subTabBar, { backgroundColor: colors.navBackground, borderBottomColor: colors.border }]}>
         {([
-          { key: "projects" as SubTab, label: "Projects", badge: 0 },
-          { key: "approvals" as SubTab, label: "Approvals", badge: approvalsTabBadge },
-        ] as const).map(({ key, label, badge }) => (
+          { key: "projects" as SubTab, label: "Projects", badge: 0, show: true },
+          { key: "approvals" as SubTab, label: "Approvals", badge: approvalsTabBadge, show: true },
+          { key: "rfps" as SubTab, label: "RFPs", badge: 0, show: isBuilderOrContractor },
+        ] as const).filter((t) => t.show).map(({ key, label, badge }) => (
           <Pressable
             key={key}
             style={[styles.subTab, subTab === key && { borderBottomColor: "#f97316", borderBottomWidth: 2 }]}
@@ -211,7 +262,7 @@ export default function ProjectsScreen() {
             )}
           </ScrollView>
         </>
-      ) : (
+      ) : subTab === "approvals" ? (
         /* ── Approvals sub-tab ── */
         <>
           <ScrollView
@@ -325,6 +376,109 @@ export default function ProjectsScreen() {
             )}
           </ScrollView>
         </>
+      ) : (
+        /* ── RFPs sub-tab ── */
+        <ScrollView
+          contentContainerStyle={[styles.list, { paddingBottom: Platform.OS === "web" ? 120 : insets.bottom + 100 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Post RFP button for builders */}
+          {user.role === "builder" && (
+            <Pressable
+              onPress={() => setShowRFPCreate(true)}
+              style={({ pressed }) => [rfpStyles.createBtn, { opacity: pressed ? 0.85 : 1 }]}
+            >
+              <Ionicons name="add-circle-outline" size={18} color="#fff" />
+              <Text style={rfpStyles.createBtnText}>Post New RFP</Text>
+            </Pressable>
+          )}
+
+          {rfpLoading ? (
+            <ActivityIndicator color="#f97316" size="large" style={{ marginTop: 40 }} />
+          ) : rfpList.length === 0 ? (
+            <View style={styles.empty}>
+              <Ionicons name="document-text-outline" size={44} color={colors.mutedForeground} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+                {user.role === "builder" ? "No RFPs yet" : "No invitations yet"}
+              </Text>
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                {user.role === "builder"
+                  ? "Post an RFP to get quotes from contractors"
+                  : "Builders will invite you to submit quotes"}
+              </Text>
+            </View>
+          ) : (
+            rfpList.map((rfp) => {
+              const isAwarded = rfp.status === "awarded";
+              const hasResponded = !!rfp.myResponse;
+              return (
+                <Pressable
+                  key={rfp.id}
+                  onPress={() => {
+                    if (user.role === "builder") {
+                      router.push(`/rfp/${rfp.id}` as any);
+                    } else {
+                      setSelectedRfpId(rfp.id);
+                    }
+                  }}
+                  style={({ pressed }) => [
+                    rfpStyles.rfpCard,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: isAwarded ? "#22c55e" : colors.border,
+                      opacity: pressed ? 0.9 : 1,
+                    },
+                  ]}
+                >
+                  <View style={rfpStyles.rfpCardTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[rfpStyles.rfpTitle, { color: colors.foreground }]} numberOfLines={1}>
+                        {rfp.title}
+                      </Text>
+                      <View style={rfpStyles.rfpMeta}>
+                        <View style={[rfpStyles.categoryPill, { backgroundColor: "#f9731620", borderColor: "#f97316" }]}>
+                          <Text style={rfpStyles.categoryText}>{rfp.tradeCategory}</Text>
+                        </View>
+                        <Text style={[rfpStyles.rfpMetaText, { color: colors.mutedForeground }]}>
+                          Due {rfp.dueDate}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ alignItems: "flex-end", gap: 4 }}>
+                      <View style={[rfpStyles.statusBadge, {
+                        backgroundColor: isAwarded ? "#22c55e20" : rfp.status === "closed" ? "#94a3b820" : "#f9731620",
+                        borderColor: isAwarded ? "#22c55e" : rfp.status === "closed" ? "#94a3b8" : "#f97316",
+                      }]}>
+                        <Text style={[rfpStyles.statusText, {
+                          color: isAwarded ? "#22c55e" : rfp.status === "closed" ? "#94a3b8" : "#f97316",
+                        }]}>
+                          {rfp.status.charAt(0).toUpperCase() + rfp.status.slice(1)}
+                        </Text>
+                      </View>
+                      {user.role === "builder" && rfp.responseCount !== undefined && (
+                        <Text style={[rfpStyles.responseCount, { color: colors.mutedForeground }]}>
+                          {rfp.responseCount} quote{rfp.responseCount !== 1 ? "s" : ""}
+                        </Text>
+                      )}
+                      {user.role === "contractor" && hasResponded && (
+                        <View style={rfpStyles.submittedBadge}>
+                          <Ionicons name="checkmark-circle" size={12} color="#22c55e" />
+                          <Text style={rfpStyles.submittedText}>Submitted</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} style={{ marginLeft: 4 }} />
+                  </View>
+                  {rfp.budgetEstimate && (
+                    <Text style={[rfpStyles.budgetRef, { color: "#22c55e" }]}>
+                      Budget Reference: {new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(rfp.budgetEstimate)}
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })
+          )}
+        </ScrollView>
       )}
 
       {/* Proposal Detail */}
@@ -385,6 +539,21 @@ export default function ProjectsScreen() {
                 <Text style={[styles.asBtnSub, { color: colors.mutedForeground }]}>Create and invite a client</Text>
               </View>
             </Pressable>
+            {user.role === "builder" && (
+              <Pressable
+                style={[styles.asBtn, { borderBottomColor: colors.border }]}
+                onPress={() => {
+                  setShowActionSheet(false);
+                  setShowRFPCreate(true);
+                }}
+              >
+                <Ionicons name="megaphone-outline" size={22} color="#6366f1" />
+                <View>
+                  <Text style={[styles.asBtnText, { color: colors.foreground }]}>Post RFP</Text>
+                  <Text style={[styles.asBtnSub, { color: colors.mutedForeground }]}>Invite contractors to bid</Text>
+                </View>
+              </Pressable>
+            )}
             <Pressable style={[styles.asCancel, { borderTopColor: colors.border }]} onPress={() => setShowActionSheet(false)}>
               <Text style={[styles.asCancelText, { color: colors.mutedForeground }]}>Cancel</Text>
             </Pressable>
@@ -415,9 +584,76 @@ export default function ProjectsScreen() {
         visible={showProjectFlow}
         onClose={() => setShowProjectFlow(false)}
       />
+
+      {/* RFP Create Modal (builder) */}
+      <RFPCreateModal
+        visible={showRFPCreate}
+        projectId={allProjects[0]?.id ?? "proj-1"}
+        onClose={() => setShowRFPCreate(false)}
+        onCreated={() => {
+          setShowRFPCreate(false);
+          setRfpRefreshKey((k) => k + 1);
+          setSubTab("rfps");
+        }}
+      />
+
+      {/* RFP Response Modal (contractor) */}
+      {selectedRfpId && (
+        <RFPResponseModal
+          visible={!!selectedRfpId}
+          rfpId={selectedRfpId}
+          onClose={() => setSelectedRfpId(null)}
+          onSubmitted={() => {
+            setSelectedRfpId(null);
+            setRfpRefreshKey((k) => k + 1);
+          }}
+        />
+      )}
     </View>
   );
 }
+
+const rfpStyles = StyleSheet.create({
+  createBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#f97316",
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginBottom: 12,
+  },
+  createBtnText: { color: "#fff", fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  rfpCard: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 10,
+  },
+  rfpCardTop: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  rfpTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", marginBottom: 6 },
+  rfpMeta: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  rfpMetaText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  categoryPill: {
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  categoryText: { fontSize: 11, color: "#f97316", fontFamily: "Inter_600SemiBold" },
+  statusBadge: {
+    borderRadius: 6,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  statusText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  responseCount: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  submittedBadge: { flexDirection: "row", alignItems: "center", gap: 3 },
+  submittedText: { fontSize: 11, color: "#22c55e", fontFamily: "Inter_600SemiBold" },
+  budgetRef: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 6 },
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

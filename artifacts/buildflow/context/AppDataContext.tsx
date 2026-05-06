@@ -110,6 +110,7 @@ export interface Message {
   timestamp: string;
   isRead: boolean;
   attachments?: MessageAttachment[];
+  channel?: "project" | "team";
 }
 
 export interface Quote {
@@ -408,7 +409,7 @@ interface AppDataContextValue extends AppData {
   updateChangeOrder: (id: string, status: ChangeOrderStatus) => void;
   addChangeOrder: (co: Omit<ChangeOrder, "id">) => void;
   getTotalUnread: (userId: string) => number;
-  markProjectMessagesRead: (projectId: string, userId: string) => void;
+  markProjectMessagesRead: (projectId: string, userId: string, channel?: "project" | "team") => void;
   threadReadAt: Record<string, number>;
   markThreadRead: (updateId: string, userId: string) => void;
   getThreadUnreadCount: (updateId: string, userId: string) => number;
@@ -918,14 +919,18 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const markProjectMessagesRead = useCallback(
-    (projectId: string, userId: string) => {
+    (projectId: string, userId: string, channel?: "project" | "team") => {
       setData((prev) => ({
         ...prev,
         messages: prev.messages.map((m) =>
-          m.projectId === projectId && m.senderId !== userId ? { ...m, isRead: true } : m
+          m.projectId === projectId &&
+          m.senderId !== userId &&
+          (!channel || (m.channel ?? "project") === channel)
+            ? { ...m, isRead: true }
+            : m
         ),
       }));
-      apiFetch("/messages/read", { method: "PATCH", body: JSON.stringify({ projectId, userId }) })
+      apiFetch("/messages/read", { method: "PATCH", body: JSON.stringify({ projectId, userId, channel }) })
         .then((r) => { if (!r.ok) throw new Error(); })
         .catch(() => {});
     },

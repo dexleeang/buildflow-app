@@ -2,13 +2,15 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { db, messagesTable, projectsTable } from "@workspace/db";
 import { eq, and, sql } from "drizzle-orm";
 import { z } from "zod";
-import { getUserProjectIds } from "../lib/db-helpers.js";
 
 const router: IRouter = Router();
 
 router.get("/projects/:id/messages", async (req: Request, res: Response): Promise<void> => {
   const { userId, role } = req.user!;
   const projectId = req.params.id as string;
+  // Optional channel filter — clients always get "project" only
+  const channel = (req.query.channel as string) ?? "project";
+
   try {
     const [proj] = await db.select().from(projectsTable).where(eq(projectsTable.id, projectId)).limit(1);
     if (!proj) { res.status(404).json({ error: "Project not found" }); return; }
@@ -19,7 +21,18 @@ router.get("/projects/:id/messages", async (req: Request, res: Response): Promis
       (role === "client" && proj.clientId === userId);
     if (!hasAccess) { res.status(403).json({ error: "Forbidden" }); return; }
 
-    const rows = await db.select().from(messagesTable).where(eq(messagesTable.projectId, projectId));
+    // Clients always see project channel only, even if they request team
+    const effectiveChannel = role === "client" ? "project" : channel;
+
+    const rows = await db
+      .select()
+      .from(messagesTable)
+      .where(
+        and(
+          eq(messagesTable.projectId, projectId),
+          eq(messagesTable.channel, effectiveChannel),
+        )
+      );
     res.json(rows);
   } catch (err) {
     req.log.error({ err }, "GET /projects/:id/messages failed");
@@ -35,20 +48,25 @@ const CreateMessageBody = z.object({
   senderRole:  z.string().min(1),
   content:     z.string().min(1),
   attachments: z.array(z.unknown()).optional(),
+  channel:     z.enum(["project", "team"]).default("project"),
 });
 
 router.post("/messages", async (req: Request, res: Response): Promise<void> => {
+  const { role } = req.user!;
   const parsed = CreateMessageBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid request body", details: parsed.error.issues });
     return;
   }
+  // Clients cannot post to team channel
+  const channel = role === "client" ? "project" : parsed.data.channel;
+
   try {
     const id = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const [row] = await db
       .insert(messagesTable)
       .values({
-        id: id,
+        id,
         projectId:   parsed.data.projectId,
         threadId:    parsed.data.threadId,
         senderId:    parsed.data.senderId,
@@ -58,6 +76,7 @@ router.post("/messages", async (req: Request, res: Response): Promise<void> => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         attachments: (parsed.data.attachments ?? []) as any,
         isRead:      false,
+        channel,
       })
       .returning();
     res.status(201).json(row);
@@ -70,6 +89,7 @@ router.post("/messages", async (req: Request, res: Response): Promise<void> => {
 const MarkReadBody = z.object({
   projectId: z.string().min(1),
   userId:    z.string().min(1),
+  channel:   z.enum(["project", "team"]).optional(),
 });
 
 router.patch("/messages/read", async (req: Request, res: Response): Promise<void> => {
@@ -79,15 +99,17 @@ router.patch("/messages/read", async (req: Request, res: Response): Promise<void
     return;
   }
   try {
+    const conditions = [
+      eq(messagesTable.projectId, parsed.data.projectId),
+      sql`${messagesTable.senderId} != ${parsed.data.userId}`,
+    ];
+    if (parsed.data.channel) {
+      conditions.push(eq(messagesTable.channel, parsed.data.channel));
+    }
     await db
       .update(messagesTable)
       .set({ isRead: true })
-      .where(
-        and(
-          eq(messagesTable.projectId, parsed.data.projectId),
-          sql`${messagesTable.senderId} != ${parsed.data.userId}`
-        )
-      );
+      .where(and(...conditions));
     res.json({ ok: true });
   } catch (err) {
     req.log.error({ err }, "PATCH /messages/read failed");

@@ -1,0 +1,213 @@
+BuildFlow — RFP System, Invite Flow, Visual Fixes & Complete Functional Audit
+Read every file mentioned before writing a single line of code. Complete each phase fully before moving to the next. Run pnpm run typecheck after every phase.
+
+BEFORE YOU START — READ THESE FILES
+
+artifacts/buildflow/context/AppDataContext.tsx
+artifacts/buildflow/context/AuthContext.tsx
+artifacts/buildflow/app/(tabs)/projects.tsx
+artifacts/buildflow/app/(tabs)/finance.tsx
+artifacts/buildflow/app/(tabs)/index.tsx
+artifacts/buildflow/app/onboarding/signup.tsx
+artifacts/buildflow/components/ProjectCreationFlow.tsx
+artifacts/buildflow/components/ProjectDrawer.tsx
+artifacts/buildflow/constants/colors.ts
+artifacts/api-server/src/routes/invites.ts
+artifacts/api-server/src/routes/projects.ts
+lib/db/src/schema/index.ts
+
+
+PHASE 1 — DATABASE: ADD RFP TABLES
+Add these two tables to lib/db/src/schema/index.ts:
+rfps — id (text, primary key), project_id (text, not null), title (text, not null), description (text, not null), trade_category (text, not null — e.g. "Demolition", "Framing", "Plumbing", "Electrical", "HVAC", "Roofing", "Insulation", "Drywall", "Finishing", "General"), stage (text, not null), due_date (text, not null), status (text, default "open" — "open", "closed", "awarded"), created_by (text, not null), created_at (timestamp, default now), awarded_contractor_id (text, nullable), awarded_at (timestamp, nullable), scope_of_work (text, nullable), budget_estimate (integer, nullable), attachments (jsonb, default [])
+rfp_responses — id (text, primary key), rfp_id (text, not null), contractor_id (text, not null), contractor_name (text, not null), contractor_company (text, nullable), submitted_at (timestamp, default now), status (text, default "submitted" — "submitted", "awarded", "rejected"), total_amount (integer, not null), notes (text, nullable), pdf_url (text, nullable), line_items (jsonb, default [])
+Also add an rfp_invites table — id (text, primary key), rfp_id (text, not null), contractor_id (text, not null), invited_at (timestamp, default now), status (text, default "pending" — "pending", "responded", "declined")
+Run pnpm --filter @workspace/db run push to apply. Confirm all three tables were created.
+
+PHASE 2 — API: RFP ENDPOINTS
+Create artifacts/api-server/src/routes/rfp.ts and register it in routes/index.ts. All routes require valid JWT auth. Validate all bodies with Zod.
+POST /rfps — Builder only. Creates a new RFP. Body: { projectId, title, description, tradeCategory, stage, dueDate, scopeOfWork, budgetEstimate, inviteAll, specificContractorIds[] }.
+
+If inviteAll is true: query the users table for all users with role "contractor" where the trade category matches their company type OR they have previously worked on any of the builder's projects (check contractorIds on projects). Create an rfp_invite record for each. Send each a push notification: "[Builder Name] has posted a new RFP for [Trade Category] — [Project Name]. Tap to respond."
+If inviteAll is false: create rfp_invite records only for the specificContractorIds provided. Same notification.
+Returns the created RFP with invite count.
+
+GET /rfps/project/:projectId — Returns all RFPs for a project. Builders see all. Contractors see only RFPs they have been invited to (check rfp_invites). Clients never see RFPs — return 403 if role is client.
+GET /rfps/:id — Returns a single RFP. Builder sees full details including all responses. Contractor sees only their own response if they have submitted one — never other contractors' responses. Client returns 403.
+POST /rfps/:id/respond — Contractor only. Submits a response to an RFP. Body: { totalAmount, notes, lineItems[], pdfUrl? }. Validates the contractor was invited to this RFP (check rfp_invites). Creates an rfp_response record. Updates the rfp_invite status to "responded". Notifies the builder: "[Contractor Name] has submitted a quote for [RFP Title]."
+POST /rfps/:id/award — Builder only. Awards an RFP to a contractor. Body: { contractorId, responseId }. Updates the winning rfp_response status to "awarded". Updates all other rfp_response records for this RFP to "rejected". Updates the RFP status to "awarded" and sets awarded_contractor_id. Adds the winning contractor to the project's contractorIds array if not already there. Sends the winning contractor a push notification: "Congratulations — you've been awarded [RFP Title] on [Project Name]." Sends all losing contractors a push notification: "Thank you for your submission on [RFP Title]. Another contractor has been selected for this work." Returns the updated RFP.
+GET /rfps/:id/responses — Builder only. Returns all responses for an RFP with contractor names, totals, and status. Contractor role returns 403.
+GET /contractors/available — Builder only. Returns a list of all contractor accounts in the system with their id, fullName, companyName, and the trade categories they have previously worked on (derived from their past RFP responses). Used to populate the contractor selection list when creating an RFP.
+
+PHASE 3 — RFP UI FOR BUILDERS
+Create artifacts/buildflow/components/RFPCreateModal.tsx — a full-screen modal for builders to create a new RFP.
+The form has these fields in order:
+
+RFP Title (text, required) — e.g. "Demolition Phase 1"
+Trade Category (required) — a scrollable pill selector with these options: Demolition, Framing, Plumbing, Electrical, HVAC, Roofing, Insulation, Drywall, Finishing, General. Only one can be selected. Pills use the existing card background color with an orange selected state.
+Project Stage (required) — same pill pattern: Pre-Construction, Foundation, Framing, Rough-In, Insulation, Drywall, Finishing, Final Inspections
+Scope of Work (text area, required, no character limit) — multi-line input describing exactly what work is required
+Budget Estimate (numeric, optional) — if filled, shown to invited contractors as a reference
+Response Due Date (date picker, required)
+Description (text area, optional)
+
+Contractor selection section below the form:
+A toggle at the top of this section with two options: "Send to all [Category] contractors" and "Choose specific contractors." Default is "Choose specific."
+When "Choose specific" is selected: show a searchable scrollable list of contractors loaded from GET /contractors/available. Each contractor row shows their avatar initials, name, company name, and a checkbox. Previously worked with contractors are shown at the top of the list with a small "Worked with you" green badge. The builder can check as many as they want.
+When "Send to all" is selected: show a count of how many contractors will receive it — "This RFP will be sent to [N] [Category] contractors on BuildFlow." The list is hidden.
+Submit button: "Post RFP" — orange, disabled until Title, Trade Category, Stage, Scope of Work, and Due Date are filled and at least one contractor is selected (or Send to All is toggled). On submit: POST to /rfps, show a success state: "RFP Posted — [N] contractors have been notified."
+
+PHASE 4 — RFP UI FOR CONTRACTORS
+Create artifacts/buildflow/components/RFPResponseModal.tsx — the screen contractors see when they tap an RFP they've been invited to.
+The view shows:
+
+RFP title, trade category pill, project name and address
+Stage and due date
+Full scope of work
+Budget estimate if provided (shown as "Budget Reference: $XX,XXX")
+A "Submit Your Quote" section at the bottom
+
+Submit Your Quote section:
+
+Total Amount (numeric, required, dollar input)
+Notes (text area, optional) — "Any notes for the builder"
+Line items (dynamic list, optional) — description + amount rows, same pattern as the existing quote builder. "Add Line Item" button.
+Upload PDF button — opens the device file picker filtered to PDF only. Selected file shows as a row with filename and a remove button. The PDF is uploaded to the server via POST /uploads/pdf (create this endpoint — it accepts a multipart file and returns a URL stored in the server's local uploads folder).
+Submit Quote button — orange, disabled until Total Amount is filled. On submit: POST to /rfps/:id/respond. Show success: "Quote submitted. The builder will be in touch."
+
+If the contractor has already submitted a response, show their submitted quote in read-only view with a "Submitted [date]" green badge. Do not allow resubmission.
+If the RFP is closed or awarded and this contractor was not selected, show: "This RFP has been awarded to another contractor. Thank you for your submission."
+If this contractor was awarded, show a green "Awarded" banner at the top: "You were selected for this work. The builder will be in touch to coordinate."
+
+PHASE 5 — RFP LIST AND BUILDER RESPONSE REVIEW
+In app/(tabs)/projects.tsx, add a third sub-tab to the existing Projects / Approvals tabs: add "RFPs" as a third option. This tab is visible to builders and contractors only — clients never see it.
+Builder RFP list view:
+Shows all RFPs across all their projects grouped by project. Each RFP card shows: title, trade category pill, stage, due date, response count (e.g. "3 quotes received"), and status badge (Open / Closed / Awarded). Tapping opens a full-screen RFP detail view.
+Builder RFP detail view (app/rfp/[id].tsx):
+
+RFP details at the top (title, category, scope, due date)
+A "Responses" section below showing all contractor submissions as cards
+Each response card shows: contractor name, company, submitted date, total amount, and a "View Full Quote" button that opens the response in a read-only modal showing line items, notes, and a "Download PDF" link if a PDF was uploaded
+An "Award this Contractor" orange button on each response card
+Tapping "Award" shows a confirmation: "Award [Contractor Name] for $[Amount]? All other contractors will be notified they were not selected." with Cancel and Confirm buttons
+After awarding, the RFP card shows "Awarded to [Name]" in green and all other response cards show "Not Selected" in muted text
+
+Contractor RFP list view:
+Shows only RFPs the contractor has been invited to. Each card shows: project name, RFP title, trade category, due date, and their submission status (Invited / Submitted / Awarded / Not Selected). Tapping opens RFPResponseModal.
+"New RFP" button: On the builder's RFP tab, a "+" button in the header opens RFPCreateModal. The builder selects which of their projects this RFP belongs to as the first step inside the modal.
+
+PHASE 6 — INVITE FLOW OVERHAUL
+The complete invite flow for all three roles:
+Client invite (triggered when builder creates a project and enters client email):
+The invite email must contain:
+
+Subject: "[Builder Name] has invited you to track your project on BuildFlow"
+A clear HTML email with the project name and address
+A large "View Your Project" button that links to: https://buildflow.app/invite/[CODE] — this is a universal link. On mobile it opens the app directly if installed, or redirects to the App Store (iOS) or Play Store (Android). On desktop browser it shows a simple web page with the invite code displayed prominently and App Store / Play Store download buttons.
+Below the button: "Your invite code is: [CODE]" in large bold text as a fallback
+"Don't have BuildFlow yet? Download it free" with App Store and Google Play badge images linked to their respective stores
+Footer: "This invite expires in 30 days."
+
+Create a simple web landing page at artifacts/buildflow/app/invite/[code].tsx (Expo Router web route). This page shows: BuildFlow logo, "You've been invited to [Project Name]", the invite code in a large styled box, and two buttons — "Download for iOS" (links to App Store) and "Download for Android" (links to Play Store). On mobile browsers this page attempts to deep link to the app using buildflow://invite/[code].
+Client signup with invite code:
+When a client enters an invite code during signup, the system calls POST /invites/accept. If the invite is valid and the role on the invite is "client", the role is locked to "client" and cannot be changed. Show a green confirmation banner: "Invite accepted — you've been connected to [Project Name]." After signup, navigate directly to that project's detail screen instead of the generic home screen.
+Contractor invite (triggered from RFP creation):
+Same email format but subject: "[Builder Name] has invited you to submit a quote on BuildFlow." The invite code unlocks contractor role and connects them to the RFP. After signup with a contractor invite code, navigate directly to the RFP they were invited to respond to.
+Invite code auto-role assignment:
+When any user enters an invite code during signup, the system reads the role from the invite record and locks their role to that value. They cannot change it. The role selector on the signup screen is hidden and replaced with: "Your invite code sets your role as [Role]."
+
+PHASE 7 — BUILDER/CONTRACTOR PRIVATE COMMUNICATION
+Builders and contractors need a way to communicate privately without clients seeing it. Build a private messaging layer on top of the existing messages system.
+In the existing project messages screen (app/project/[id]/messages.tsx), add a channel selector at the top — two pill tabs:
+
+"Project Chat" — the existing full team chat visible to builder, contractors, and client
+"Team Only" — a private channel visible ONLY to the builder and all contractors on the project. Clients never see this tab and it never appears in their navigation.
+
+The Team Only channel works identically to the existing project chat — same message bubbles, same photo attachment support — but is stored with a channel: "team" flag on the message record. When fetching messages, the API filters by channel. Client role always receives only channel: "project" messages even if they somehow request team messages.
+Add channel field (text, default "project") to the messagesTable in the database schema. Run pnpm --filter @workspace/db run push. Update the messages API endpoint to filter by channel when returning messages.
+The Team Only tab shows a small "🔒 Private — clients cannot see this" note in muted text at the top of the channel to remind builders and contractors.
+
+PHASE 8 — VISUAL FIXES (COLOUR AND READABILITY AUDIT)
+Go through every screen in the app and fix every instance where text is unreadable because the foreground and background colors are too similar. Specifically:
+Dropdown and picker fixes:
+Every dropdown, action sheet, and picker modal must have:
+
+Background: colors.card (never transparent or the same as the screen background)
+Text: colors.foreground for selected values, colors.mutedForeground for placeholder text
+Border: colors.border
+Selected item highlight: light orange background #f9731620 with orange text and a checkmark icon
+Unselected items: colors.card background with colors.foreground text
+The dropdown container must have a visible shadow or border so it appears elevated above the page
+
+Pill selector fixes:
+All pill/chip selectors throughout the app (project type, floor count, trade category, etc.) must follow this pattern:
+
+Unselected: background colors.card, border colors.border, text colors.mutedForeground
+Selected: background #f9731620, border #f97316, text #f97316
+Never use a selected background color that matches the text color
+
+Input field fixes:
+All TextInput fields must have:
+
+Background: colors.card
+Text color: colors.foreground — never colors.mutedForeground for typed text
+Placeholder color: colors.mutedForeground
+Border: colors.border when unfocused, colors.primary (#f97316) when focused
+Add onFocus and onBlur handlers to every TextInput to toggle the border color
+
+Modal and sheet backgrounds:
+Every Modal, bottom sheet, and action sheet must use colors.navBackground (#0f172a) as its background, never colors.background. This ensures modals look elevated and distinct from the page content behind them.
+Section header text:
+All section header labels (the small uppercase muted labels like "TODAY'S PRIORITY", "PROJECT ACTIVITY") must use colors.mutedForeground and never be the same color as the card background.
+
+PHASE 9 — FUNCTIONAL AUDIT AND BUG FIXES
+Go through every screen and fix every broken interaction:
+Project creation:
+
+The dropdown for Project Type must open a proper action sheet with a dark background and clearly visible white text options — fix the color contrast
+The Stage selector pills must all respond to taps on mobile — add hitSlop to every pill
+The keyboard must not block any input field — confirm KeyboardAvoidingView is wrapping the entire modal
+After creating a project, the hamburger drawer must immediately show the new project without requiring a refresh
+
+Hamburger menu:
+
+The hamburger icon must always respond to taps — wrap its onPress handler in useCallback
+The drawer must open with a smooth 250ms slide animation from the left
+The project list inside the drawer must refresh automatically when a new project is added
+
+Messages compose button:
+
+The pencil/compose icon in the Messages tab header must open a project selection sheet. Fix it if it's still doing nothing.
+
+Finance tab:
+
+Invoice amounts must never show as NaN or undefined — add null coalescing: (invoice.total ?? 0)
+The summary tiles at the top must update in real time when an invoice status changes
+
+Sign out:
+
+Must clear JWT, all AsyncStorage keys, and navigate to /onboarding using router.replace
+Must show a confirmation dialog before signing out
+
+Demo vs real user:
+
+DevRoleSwitcher must only show for demo users in __DEV__ mode
+Real users must never see the demo banner or role switcher
+Real users navigating to /onboarding must be redirected to /(tabs)
+
+
+PHASE 10 — FINAL VERIFICATION
+Run all checks and fix every failure:
+
+pnpm run typecheck — zero errors
+Builder creates an RFP, selects 2 specific contractors — both receive a notification and can see the RFP in their RFP tab
+Contractor submits a quote with a PDF — builder can see it in the RFP detail view
+Builder awards one contractor — losing contractors receive "not selected" notification — winning contractor sees "Awarded" banner
+Builder creates a project with a client email — invite email is sent (check server logs if SMTP not configured) — invite code is shown on screen
+New user signs up with the invite code — role is locked based on invite — navigates directly to the project
+Builder and contractor send a message in "Team Only" channel — client logs in and cannot see the Team Only tab or its messages
+Every dropdown in the app shows white text on dark background with clear contrast
+Every pill selector shows orange border and text when selected
+Sign out clears session and returns to onboarding — back button cannot return to authenticated screens
+
+Report every check result. Fix every failure before marking complete.

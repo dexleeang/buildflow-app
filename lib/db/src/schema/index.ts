@@ -56,6 +56,7 @@ export const messagesTable = pgTable("messages", {
   timestamp:   timestamp("timestamp").defaultNow(),
   isRead:      boolean("is_read").default(false),
   attachments: jsonb("attachments").$type<Record<string, unknown>[]>(),
+  channel:     text("channel").default("project"), // "project" | "team"
 });
 
 // ── daily_updates ─────────────────────────────────────────────────────────────
@@ -253,6 +254,48 @@ export const invitesTable = pgTable("invites", {
   expiresAt:  timestamp("expires_at"),
 });
 
+// ── rfps ──────────────────────────────────────────────────────────────────────
+export const rfpsTable = pgTable("rfps", {
+  id:                   text("id").primaryKey(),
+  projectId:            text("project_id").notNull(),
+  title:                text("title").notNull(),
+  description:          text("description").notNull(),
+  tradeCategory:        text("trade_category").notNull(),
+  stage:                text("stage").notNull(),
+  scopeOfWork:          text("scope_of_work").notNull(),
+  budgetEstimate:       integer("budget_estimate"),
+  dueDate:              text("due_date").notNull(),
+  status:               text("status").default("open"), // "open" | "closed" | "awarded"
+  createdBy:            text("created_by").notNull(),
+  createdAt:            timestamp("created_at").defaultNow(),
+  awardedContractorId:  text("awarded_contractor_id"),
+  inviteAll:            boolean("invite_all").default(false),
+});
+
+// ── rfp_responses ─────────────────────────────────────────────────────────────
+export const rfpResponsesTable = pgTable("rfp_responses", {
+  id:              text("id").primaryKey(),
+  rfpId:           text("rfp_id").notNull(),
+  contractorId:    text("contractor_id").notNull(),
+  contractorName:  text("contractor_name").notNull(),
+  contractorCompany: text("contractor_company"),
+  submittedAt:     timestamp("submitted_at").defaultNow(),
+  status:          text("status").default("submitted"), // "submitted" | "awarded" | "rejected"
+  totalAmount:     integer("total_amount").notNull(),
+  notes:           text("notes"),
+  pdfUrl:          text("pdf_url"),
+  lineItems:       jsonb("line_items").$type<Record<string, unknown>[]>().default([]),
+});
+
+// ── rfp_invites ───────────────────────────────────────────────────────────────
+export const rfpInvitesTable = pgTable("rfp_invites", {
+  id:          text("id").primaryKey(),
+  rfpId:       text("rfp_id").notNull(),
+  contractorId: text("contractor_id").notNull(),
+  invitedAt:   timestamp("invited_at").defaultNow(),
+  status:      text("status").default("pending"), // "pending" | "responded" | "declined"
+});
+
 // ── payments ──────────────────────────────────────────────────────────────────
 export const paymentsTable = pgTable("payments", {
   id:                    text("id").primaryKey(),
@@ -283,6 +326,9 @@ export const insertProjectAuditSchema  = createInsertSchema(projectAuditLogTable
 export const insertScheduleItemSchema  = createInsertSchema(scheduleItemsTable);
 export const insertInviteSchema        = createInsertSchema(invitesTable);
 export const insertPaymentSchema       = createInsertSchema(paymentsTable);
+export const insertRfpSchema           = createInsertSchema(rfpsTable);
+export const insertRfpResponseSchema   = createInsertSchema(rfpResponsesTable);
+export const insertRfpInviteSchema     = createInsertSchema(rfpInvitesTable);
 
 // ── Select types ──────────────────────────────────────────────────────────────
 export type User            = typeof usersTable.$inferSelect;
@@ -300,6 +346,9 @@ export type ProjectAudit    = typeof projectAuditLogTable.$inferSelect;
 export type ScheduleItem    = typeof scheduleItemsTable.$inferSelect;
 export type Invite          = typeof invitesTable.$inferSelect;
 export type Payment         = typeof paymentsTable.$inferSelect;
+export type Rfp             = typeof rfpsTable.$inferSelect;
+export type RfpResponse     = typeof rfpResponsesTable.$inferSelect;
+export type RfpInvite       = typeof rfpInvitesTable.$inferSelect;
 
 // ── Insert types ──────────────────────────────────────────────────────────────
 export type InsertUser          = z.infer<typeof insertUserSchema>;
@@ -317,3 +366,6 @@ export type InsertProjectAudit  = z.infer<typeof insertProjectAuditSchema>;
 export type InsertScheduleItem  = z.infer<typeof insertScheduleItemSchema>;
 export type InsertInvite        = z.infer<typeof insertInviteSchema>;
 export type InsertPayment       = z.infer<typeof insertPaymentSchema>;
+export type InsertRfp           = z.infer<typeof insertRfpSchema>;
+export type InsertRfpResponse   = z.infer<typeof insertRfpResponseSchema>;
+export type InsertRfpInvite     = z.infer<typeof insertRfpInviteSchema>;

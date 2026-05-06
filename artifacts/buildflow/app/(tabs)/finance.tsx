@@ -37,12 +37,12 @@ export default function FinanceScreen() {
     (inv) => filter === "all" || inv.status === filter
   );
 
-  const totalInvoiced = userInvoices.reduce((s, i) => s + i.total, 0);
-  const totalPaid = userInvoices.reduce((s, i) => s + i.amountPaid, 0);
+  const totalInvoiced = userInvoices.reduce((s, i) => s + (i.total ?? 0), 0);
+  const totalPaid = userInvoices.reduce((s, i) => s + (i.amountPaid ?? 0), 0);
   const totalOutstanding = totalInvoiced - totalPaid;
   const overdueAmount = userInvoices
     .filter((i) => i.status === "overdue")
-    .reduce((s, i) => s + (i.total - i.amountPaid), 0);
+    .reduce((s, i) => s + ((i.total ?? 0) - (i.amountPaid ?? 0)), 0);
 
   const fmt = (amount: number) =>
     new Intl.NumberFormat("en-US", {

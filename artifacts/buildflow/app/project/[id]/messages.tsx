@@ -127,12 +127,16 @@ export default function ProjectMessagesScreen() {
   const [text, setText] = useState("");
   const [pendingAttachment, setPendingAttachment] = useState<MessageAttachment | null>(null);
   const [showPicker, setShowPicker] = useState(false);
+  const [channel, setChannel] = useState<"project" | "team">("project");
   const flatListRef = useRef<FlatList>(null);
 
+  const isClient = user?.role === "client";
   const project = getProjectById(id ?? "");
   const allProjectMessages = getProjectMessages(id ?? "");
-  // General chat only — exclude update-specific thread messages
-  const messages = allProjectMessages.filter((m) => !m.threadId.startsWith("update-"));
+  // General chat only — exclude update-specific thread messages, filtered by channel
+  const messages = allProjectMessages.filter(
+    (m) => !m.threadId.startsWith("update-") && (m.channel ?? "project") === channel
+  );
   // Pinned photos: 5 most recent update photos across all updates
   const projectUpdates = getProjectUpdates(id ?? "").sort((a, b) => b.date.localeCompare(a.date));
   type PinnedPhoto = { updateId: string; photoId: string; color: string; label?: string; updateTitle: string; authorName: string };
@@ -154,9 +158,9 @@ export default function ProjectMessagesScreen() {
 
   useEffect(() => {
     if (id && user) {
-      markProjectMessagesRead(id, user.id);
+      markProjectMessagesRead(id, user.id, channel);
     }
-  }, [id, user?.id]);
+  }, [id, user?.id, channel]);
 
   if (!project || !user) return null;
 
@@ -170,6 +174,7 @@ export default function ProjectMessagesScreen() {
       senderRole: user.role,
       content: text.trim(),
       attachments: pendingAttachment ? [pendingAttachment] : undefined,
+      channel,
     });
     setText("");
     setPendingAttachment(null);
@@ -195,10 +200,37 @@ export default function ProjectMessagesScreen() {
         </Pressable>
         <View style={styles.headerInfo}>
           <Text style={styles.headerTitle} numberOfLines={1}>{project.name}</Text>
-          <Text style={styles.headerSub}>Project Team Chat</Text>
+          <Text style={styles.headerSub}>
+            {channel === "project" ? "Project Chat" : "Team Only"}
+          </Text>
         </View>
         <View style={[styles.onlineIndicator, { backgroundColor: "#22c55e" }]} />
       </View>
+
+      {/* Channel tabs — Team Only hidden from clients */}
+      {!isClient && (
+        <View style={[styles.channelTabBar, { backgroundColor: colors.navBackground, borderBottomColor: colors.border }]}>
+          {(["project", "team"] as const).map((ch) => {
+            const active = channel === ch;
+            return (
+              <Pressable
+                key={ch}
+                onPress={() => setChannel(ch)}
+                style={[styles.channelTab, active && { borderBottomColor: "#f97316", borderBottomWidth: 2 }]}
+              >
+                <Ionicons
+                  name={ch === "project" ? "chatbubbles-outline" : "people-outline"}
+                  size={14}
+                  color={active ? "#f97316" : colors.mutedForeground}
+                />
+                <Text style={[styles.channelTabText, { color: active ? "#f97316" : colors.mutedForeground }]}>
+                  {ch === "project" ? "Project Chat" : "Team Only"}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       <FlatList
         ref={flatListRef}
@@ -388,6 +420,21 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontFamily: "Inter_400Regular",
   },
+  channelTabBar: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+  },
+  channelTab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    gap: 6,
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
+  },
+  channelTabText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   container: { flex: 1 },
   header: {
     paddingHorizontal: 16,

@@ -68,7 +68,7 @@ export default function SignupScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { signup } = useAuth();
-  const params = useLocalSearchParams<{ role?: string }>();
+  const params = useLocalSearchParams<{ role?: string; inviteCode?: string }>();
 
   const paramRole = VALID_ROLES.includes(params.role as UserRole) ? (params.role as UserRole) : null;
   const [selectedRole, setSelectedRole] = useState<UserRole>(paramRole ?? "client");
@@ -79,7 +79,7 @@ export default function SignupScreen() {
 
   const [form, setForm] = useState({
     fullName: "", email: "", phone: "", username: "",
-    password: "", companyName: "", inviteCode: "",
+    password: "", companyName: "", inviteCode: params.inviteCode ?? "",
   });
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);

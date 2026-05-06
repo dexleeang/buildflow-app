@@ -17,6 +17,7 @@ import auditRouter from "./audit.js";
 import voiceRouter from "./voice.js";
 import invitesRouter from "./invites.js";
 import paymentsRouter from "./payments.js";
+import rfpRouter from "./rfp.js";
 
 const router: IRouter = Router();
 
@@ -40,5 +41,6 @@ router.use(auditRouter);
 router.use(voiceRouter);
 router.use(invitesRouter);
 router.use(paymentsRouter);
+router.use(rfpRouter);
 
 export default router;
