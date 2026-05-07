@@ -1,0 +1,329 @@
+Perfect — that's all I need. Here's the full prompt:
+
+---
+
+> # BuildFlow — Subscription System, Role Permissions & Contractor Project Mode
+> **Read all existing files before writing a single line of code. Complete each phase fully before moving to the next.**
+>
+> ---
+>
+> ## BEFORE YOU START — READ THESE FILES
+>
+> - `artifacts/buildflow/context/AuthContext.tsx`
+> - `artifacts/buildflow/context/AppDataContext.tsx`
+> - `artifacts/buildflow/app/(tabs)/projects.tsx`
+> - `artifacts/buildflow/app/(tabs)/profile.tsx`
+> - `artifacts/buildflow/app/(tabs)/finance.tsx`
+> - `artifacts/buildflow/components/ProjectCreationFlow.tsx`
+> - `artifacts/api-server/src/routes/auth.ts`
+> - `artifacts/api-server/src/routes/projects.ts`
+> - `lib/db/src/schema/index.ts`
+>
+> ---
+>
+> ## PHASE 1 — DATABASE: SUBSCRIPTION AND PERMISSION TABLES
+>
+> In `lib/db/src/schema/index.ts` add the following:
+>
+> **Add these fields to `usersTable`:**
+> - `subscriptionStatus` (text, default "free") — values: "free", "active", "past_due", "cancelled"
+> - `subscriptionTier` (text, nullable) — values: null, "builder", "contractor_basic", "contractor_pro"
+> - `subscriptionStartedAt` (timestamp, nullable)
+> - `subscriptionCurrentPeriodEnd` (timestamp, nullable)
+> - `stripeCustomerId` (text, nullable)
+> - `stripeSubscriptionId` (text, nullable)
+>
+> **Add these fields to `projectsTable`:**
+> - `ownerRole` (text, default "builder") — "builder" or "contractor" — indicates who created and owns this project
+> - `contractorAdminId` (text, nullable) — if a contractor owns this project, their userId goes here
+> - `rfpUnlocked` (boolean, default false) — true if the owning contractor has paid for the RFP add-on
+>
+> **Create a new `subscriptionsTable`:**
+> - id (text, primary key)
+> - userId (text, notNull)
+> - tier (text, notNull) — "builder", "contractor_basic", "contractor_pro"
+> - status (text, notNull) — "active", "past_due", "cancelled"
+> - stripeSubscriptionId (text, nullable)
+> - stripeCustomerId (text, nullable)
+> - currentPeriodStart (timestamp)
+> - currentPeriodEnd (timestamp)
+> - cancelledAt (timestamp, nullable)
+> - createdAt (timestamp, defaultNow)
+>
+> **Create a new `paymentHistoryTable`:**
+> - id (text, primary key)
+> - userId (text, notNull)
+> - amount (integer, notNull) — in cents
+> - currency (text, default "usd")
+> - status (text, notNull) — "succeeded", "failed", "refunded"
+> - description (text)
+> - stripePaymentIntentId (text, nullable)
+> - createdAt (timestamp, defaultNow)
+>
+> Run `pnpm --filter @workspace/db run push` to apply. Confirm all changes.
+>
+> ---
+>
+> ## PHASE 2 — PERMISSION SYSTEM: THE RULES ENGINE
+>
+> Create `artifacts/buildflow/lib/permissions.ts`. This is the single source of truth for what every role can do. Every gate in the app must reference this file — never duplicate permission logic anywhere else.
+>
+> ```typescript
+> export type UserRole = "builder" | "contractor" | "client";
+> export type SubscriptionTier = "free" | "builder" | "contractor_basic" | "contractor_pro";
+> export type SubscriptionStatus = "free" | "active" | "past_due" | "cancelled";
+>
+> export interface PermissionContext {
+>   role: UserRole;
+>   subscriptionTier: SubscriptionTier | null;
+>   subscriptionStatus: SubscriptionStatus;
+>   isProjectAdmin: boolean; // true if builder, or contractor who owns this project
+>   isProjectOwner: boolean; // true only for the person who created the project
+> }
+>
+> export const permissions = {
+>
+>   // Can this user create a new project from scratch?
+>   canCreateProject: (ctx: PermissionContext): boolean => {
+>     if (ctx.role === "client") return false;
+>     if (ctx.role === "builder") return ctx.subscriptionStatus === "active";
+>     // contractor can create project only if subscribed
+>     if (ctx.role === "contractor") return ctx.subscriptionStatus === "active";
+>     return false;
+>   },
+>
+>   // Can this user invite clients and contractors to a project?
+>   canInviteToProject: (ctx: PermissionContext): boolean => {
+>     return ctx.isProjectAdmin && ctx.subscriptionStatus === "active";
+>   },
+>
+>   // Can this user post RFPs?
+>   canPostRFP: (ctx: PermissionContext, rfpUnlocked: boolean): boolean => {
+>     if (ctx.role === "client") return false;
+>     if (ctx.role === "builder") return ctx.isProjectAdmin && ctx.subscriptionStatus === "active";
+>     // contractor needs contractor_pro or rfpUnlocked flag on the project
+>     if (ctx.role === "contractor") return ctx.isProjectAdmin && rfpUnlocked && ctx.subscriptionStatus === "active";
+>     return false;
+>   },
+>
+>   // Can this user send a proposal to a client?
+>   canSendProposal: (ctx: PermissionContext): boolean => {
+>     return ctx.isProjectAdmin && ctx.subscriptionStatus === "active";
+>   },
+>
+>   // Can this user create and send invoices?
+>   canCreateInvoice: (ctx: PermissionContext): boolean => {
+>     return ctx.isProjectAdmin && ctx.subscriptionStatus === "active";
+>   },
+>
+>   // Can this user post daily updates?
+>   canPostUpdate: (ctx: PermissionContext): boolean => {
+>     if (ctx.role === "client") return false;
+>     return ctx.subscriptionStatus !== "cancelled";
+>   },
+>
+>   // Can this user approve or reject change orders?
+>   canApprove: (ctx: PermissionContext): boolean => {
+>     if (ctx.role === "client") return true; // clients always approve
+>     return ctx.isProjectAdmin;
+>   },
+>
+>   // Can this user view the project at all?
+>   canViewProject: (_ctx: PermissionContext): boolean => {
+>     return true; // all roles can view — read only on past_due
+>   },
+>
+>   // Is this account in read-only lockout?
+>   isReadOnly: (ctx: PermissionContext): boolean => {
+>     if (ctx.role === "client") return false; // clients never locked out
+>     if (ctx.subscriptionStatus === "past_due") return true;
+>     if (ctx.subscriptionStatus === "cancelled") return true;
+>     return false;
+>   },
+>
+>   // Subscription pricing
+>   pricing: {
+>     builder: { monthly: 49900, label: "$499/month" }, // cents
+>     contractor_basic: { monthly: 29900, label: "$299/month" },
+>     contractor_pro_upgrade: { oneTime: 19900, label: "$199 one-time" },
+>   }
+> };
+> ```
+>
+> ---
+>
+> ## PHASE 3 — API: SUBSCRIPTION ENDPOINTS
+>
+> Create `artifacts/api-server/src/routes/subscriptions.ts` and register in `routes/index.ts`.
+>
+> **POST /subscriptions/create-checkout** — Authenticated. Accepts `{ tier }` where tier is "builder", "contractor_basic", or "contractor_pro_upgrade". Creates a Stripe Checkout Session for the correct price. Returns `{ checkoutUrl }` so the app can open it in a browser. Use `STRIPE_SECRET_KEY` from env — never expose it. Price IDs must come from env vars: `STRIPE_PRICE_BUILDER`, `STRIPE_PRICE_CONTRACTOR_BASIC`, `STRIPE_PRICE_CONTRACTOR_PRO_UPGRADE`.
+>
+> **POST /subscriptions/webhook** — Stripe webhook endpoint. Handle these events:
+> - `checkout.session.completed` — mark user subscription as active, set tier, set period dates, save stripeCustomerId and stripeSubscriptionId to user record, create paymentHistory record
+> - `invoice.payment_succeeded` — extend currentPeriodEnd, update subscriptionStatus to "active", create paymentHistory record
+> - `invoice.payment_failed` — set subscriptionStatus to "past_due" on the user, send push notification: "Your BuildFlow subscription payment failed. Please update your payment method to continue using your account."
+> - `customer.subscription.deleted` — set subscriptionStatus to "cancelled", set subscriptionTier to null. Do NOT delete any project data — all projects, messages, updates, and files are preserved in full.
+>
+> Verify webhook signature using `STRIPE_WEBHOOK_SECRET` from env. Return 400 if signature invalid.
+>
+> **GET /subscriptions/status** — Authenticated. Returns the current user's subscription status, tier, currentPeriodEnd, and payment history (last 12 records).
+>
+> **POST /subscriptions/unlock-rfp** — Authenticated, contractor role only. Creates a one-time Stripe payment for the RFP add-on ($199). On success sets `rfpUnlocked: true` on all projects where this contractor is the admin. Returns updated project list.
+>
+> **GET /subscriptions/pricing** — Public. Returns pricing info for all tiers. Used by the paywall screens.
+>
+> ---
+>
+> ## PHASE 4 — CONTRACTOR PROJECT MODE
+>
+> Update `artifacts/buildflow/components/ProjectCreationFlow.tsx`:
+>
+> When a contractor taps "Create New Project" — before the creation flow opens — check the user's subscriptionStatus via `GET /subscriptions/status`. If status is not "active":
+>
+> Show a full-screen paywall modal instead of the creation flow. The modal shows:
+> - Title: "Start your own project"
+> - Body: "Create and manage your own projects with full admin rights. Invite clients, send proposals, manage invoices, and track progress — all in one place."
+> - Price: "$299/month — cancel anytime"
+> - A bullet list of what they get: Create unlimited projects · Invite clients and send proposals · Full invoice management · Daily update feed · Calendar and scheduling
+> - An "Unlock RFP & Subcontractors" add-on section below: "$199 one-time · Post RFPs · Hire subcontractors · Full builder-level tools"
+> - "Subscribe — $299/month" orange button — calls `POST /subscriptions/create-checkout` with tier "contractor_basic" then opens the Stripe checkout URL in the device browser
+> - "Already subscribed?" text link that re-checks status and dismisses the modal if active
+> - "Cancel" ghost button
+>
+> If subscription is active: open the project creation flow normally. When the project is created, set `ownerRole: "contractor"` and `contractorAdminId: currentUser.id` on the project record. This contractor is now the admin of this project.
+>
+> ---
+>
+> ## PHASE 5 — BUILDER SUBSCRIPTION PAYWALL
+>
+> Update `artifacts/buildflow/components/ProjectCreationFlow.tsx` for the builder role:
+>
+> Same pattern — when a builder taps "Create New Project" and their subscriptionStatus is not "active", show a paywall modal:
+> - Title: "Grow your business with BuildFlow"
+> - Price: "$499/month — cancel anytime"
+> - Bullet list: Unlimited projects · Client portals · AI-powered proposals · RFP system · Invoice management · Daily photo updates · E-signatures · Full audit trail
+> - "Subscribe — $499/month" orange button — calls `POST /subscriptions/create-checkout` with tier "builder"
+> - "Start free trial" ghost button — if you want a free trial, set subscriptionStatus to "active" with a trial flag for 14 days. If no free trial, remove this button.
+> - "Cancel" ghost button
+>
+> ---
+>
+> ## PHASE 6 — PERMISSION GATES THROUGHOUT THE APP
+>
+> Import `permissions` from `lib/permissions.ts` everywhere actions are triggered. Apply gates in these specific places:
+>
+> **Project creation button** — both the empty state button and the "+" button in the Projects tab. If `!permissions.canCreateProject(ctx)` — show paywall instead.
+>
+> **Post Update button on home screen and in Schedule tab** — if `permissions.isReadOnly(ctx)` — show a dismissible banner: "Your subscription payment is overdue. Update your payment method to continue posting updates." Disable the button.
+>
+> **Send Proposal button in CreateProposalModal** — if `!permissions.canSendProposal(ctx)` — show paywall or lock banner.
+>
+> **Create Invoice button in Finance tab** — if `!permissions.canCreateInvoice(ctx)` — show lock banner.
+>
+> **Post RFP button in Projects tab** — for builders: if `!permissions.canPostRFP(ctx, false)` — show subscription paywall. For contractors: if `!permissions.canPostRFP(ctx, project.rfpUnlocked)` — show the RFP add-on paywall ($199 one-time).
+>
+> **Invite button in project settings** — if `!permissions.canInviteToProject(ctx)` — show lock banner.
+>
+> For ALL locked states: never delete or hide data. All existing content remains visible and readable. Only action buttons are disabled. Show a clear non-alarming message explaining why and what to do.
+>
+> ---
+>
+> ## PHASE 7 — PAST DUE LOCKOUT BANNER
+>
+> Create `artifacts/buildflow/components/SubscriptionBanner.tsx`:
+>
+> A persistent banner that appears at the top of every screen (below the header, above content) when `subscriptionStatus === "past_due"`. It must:
+> - Show a warm amber background (not red — not alarming)
+> - Text: "Payment overdue — your account is in read-only mode. [Update Payment Method →]"
+> - Tapping "Update Payment Method" opens a Stripe customer portal URL — call `POST /subscriptions/create-portal-session` on the server which creates a Stripe Billing Portal session and returns the URL. Open it in the device browser.
+> - The banner cannot be dismissed — it stays until payment is resolved
+> - Once payment goes through and webhook fires, subscriptionStatus returns to "active" and the banner disappears automatically
+> - For cancelled accounts: show a different message: "Your subscription has ended. [Resubscribe →]" — same amber style, links to the paywall
+>
+> Add `POST /subscriptions/create-portal-session` to the subscriptions API route. Uses Stripe's customer portal API with the user's stripeCustomerId.
+>
+> Import and render `<SubscriptionBanner />` in `app/_layout.tsx` inside the authenticated layout, after the header, before the screen content.
+>
+> ---
+>
+> ## PHASE 8 — PROFILE TAB: SUBSCRIPTION MANAGEMENT
+>
+> In `artifacts/buildflow/app/(tabs)/profile.tsx` add a "Subscription" section for builder and contractor roles (never shown to clients):
+>
+> **Active subscription shows:**
+> - Current tier badge: "Builder Plan" or "Contractor Plan" in the gold accent colour
+> - Price: "$499/month" or "$299/month"
+> - Next billing date: formatted as "Next payment: June 6, 2026"
+> - "Manage Subscription" button — opens Stripe customer portal
+> - For contractors on basic plan: "Unlock RFP & Subcontractors — $199" upgrade button
+>
+> **Past due shows:**
+> - Red-tinted card with "Payment overdue" and "Update Payment Method" button
+>
+> **Cancelled shows:**
+> - Muted card with "Subscription ended [date]" and "Resubscribe" button
+>
+> **Free (never subscribed) shows:**
+> - "No active subscription" with "View Plans" button that opens the appropriate paywall
+>
+> **Payment history section below:** Last 5 payments listed as rows — date, amount, status badge (Paid/Failed). "View all" link shows full history.
+>
+> ---
+>
+> ## PHASE 9 — CONTRACTOR ADMIN RIGHTS ON OWNED PROJECTS
+>
+> Update all API endpoints to correctly identify when a contractor is the project admin:
+>
+> In every route that checks `builderId === req.user.userId` for admin access, also check `contractorAdminId === req.user.userId`. A contractor who owns a project has identical admin rights to a builder on that project — they can invite clients, create proposals, create invoices, manage the project.
+>
+> The only things a contractor admin CANNOT do that a builder can:
+> - They cannot invite other contractors as full contractors (no sub-contracting without the RFP add-on)
+> - They cannot post RFPs without the $199 add-on (`rfpUnlocked: true`)
+>
+> Create a shared helper in the API server `src/lib/projectAdmin.ts`:
+> ```typescript
+> export function isProjectAdmin(project: Project, userId: string): boolean {
+>   return project.builderId === userId || project.contractorAdminId === userId;
+> }
+> ```
+> Import and use this in every route instead of duplicating the check.
+>
+> ---
+>
+> ## PHASE 10 — ENVIRONMENT VARIABLES
+>
+> Add these to Replit Secrets before running:
+> - `STRIPE_PRICE_BUILDER` — Stripe Price ID for the $499/month builder plan
+> - `STRIPE_PRICE_CONTRACTOR_BASIC` — Stripe Price ID for the $299/month contractor plan
+> - `STRIPE_PRICE_CONTRACTOR_PRO_UPGRADE` — Stripe Price ID for the $199 one-time RFP add-on
+> - `STRIPE_WEBHOOK_SECRET` — from Stripe Dashboard → Webhooks
+> - `STRIPE_PORTAL_RETURN_URL` — your app's deep link URL to return to after portal session
+>
+> To create these prices in Stripe: go to Stripe Dashboard → Products → Create product for each tier with the correct price. Copy the Price ID (starts with `price_`) into Replit Secrets.
+>
+> ---
+>
+> ## PHASE 11 — FINAL VERIFICATION
+>
+> Test these exact scenarios and fix every failure:
+>
+> **Builder subscription:**
+> 1. New builder signs up → taps Create Project → sees paywall → subscribes → project creation opens → project created successfully
+> 2. Builder's payment fails → webhook fires → account goes past_due → amber banner appears → all existing data visible → action buttons disabled → builder updates payment → webhook fires → account goes active → banner disappears → buttons re-enable
+>
+> **Contractor guest mode:**
+> 3. Contractor signs up with invite code → added to builder's project → can post updates, message builder, respond to RFPs → cannot create their own project without subscribing → no subscription prompt appears unless they try to create a project
+>
+> **Contractor admin mode:**
+> 4. Subscribed contractor creates project → project created with `ownerRole: "contractor"` and `contractorAdminId` set → contractor sees full admin UI → can invite client → can send proposal → can create invoice → client joins with invite code and sees identical experience to a builder's project
+>
+> **RFP add-on:**
+> 5. Contractor admin taps Post RFP → sees $199 add-on paywall → pays → `rfpUnlocked: true` set on their projects → RFP creation opens → posts RFP → other contractors receive notification and can respond
+>
+> **Cancellation:**
+> 6. Builder cancels subscription → webhook fires → status set to cancelled → all project data preserved → builder sees "Subscription ended" banner → cannot create new projects or take actions → resubscribes → account reactivates → all data intact and accessible
+>
+> **Data preservation:**
+> 7. At every subscription state change confirm: all messages, photos, updates, proposals, invoices, approvals, drawings, and calendar events are fully intact and readable
+>
+> Run `pnpm run typecheck` — zero errors. Report every check result and fix all failures before marking complete.

@@ -20,6 +20,7 @@ import paymentsRouter from "./payments.js";
 import rfpRouter from "./rfp.js";
 import uploadsRouter from "./uploads.js";
 import contractorsRouter from "./contractors.js";
+import subscriptionsRouter from "./subscriptions.js";
 
 const router: IRouter = Router();
 
@@ -46,5 +47,6 @@ router.use(paymentsRouter);
 router.use(rfpRouter);
 router.use(uploadsRouter);
 router.use(contractorsRouter);
+router.use(subscriptionsRouter);
 
 export default router;

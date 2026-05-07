@@ -82,6 +82,9 @@ export interface Project {
   squareFootage?: number;
   floors?: number;
   coverImage?: string;
+  ownerRole?: string;
+  contractorAdminId?: string | null;
+  rfpUnlocked?: boolean;
 }
 
 export interface CreateProjectInput {

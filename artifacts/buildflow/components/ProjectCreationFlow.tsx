@@ -16,6 +16,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAppData } from "@/context/AppDataContext";
+import { useAuth } from "@/context/AuthContext";
+import { useSubscription } from "@/context/SubscriptionContext";
+import { PaywallModal } from "@/components/PaywallModal";
 import { apiFetch, safeJson } from "@/lib/api";
 
 const PROJECT_TYPES = [
@@ -92,6 +95,9 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { addProject } = useAppData();
+  const { user } = useAuth();
+  const { subscription } = useSubscription();
+  const [blockedByPaywall, setBlockedByPaywall] = useState(false);
 
   const [step, setStep] = useState<Step>(1);
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
@@ -127,6 +133,14 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
   useEffect(() => {
     if (step === 3) loadContractors();
   }, [step, loadContractors]);
+
+  useEffect(() => {
+    if (visible && subscription !== null && subscription.status !== "active") {
+      setBlockedByPaywall(true);
+    } else if (!visible) {
+      setBlockedByPaywall(false);
+    }
+  }, [visible, subscription?.status]);
 
   function updateForm(key: keyof FormState, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -292,7 +306,13 @@ export function ProjectCreationFlow({ visible, onClose }: Props) {
 
   return (
     <>
-      <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
+      <PaywallModal
+        visible={visible && blockedByPaywall}
+        onClose={() => { setBlockedByPaywall(false); onClose(); }}
+        onSubscribed={() => setBlockedByPaywall(false)}
+        variant={user?.role === "contractor" ? "contractor" : "builder"}
+      />
+      <Modal visible={visible && !blockedByPaywall} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : "height"}

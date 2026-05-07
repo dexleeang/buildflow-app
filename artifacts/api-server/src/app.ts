@@ -27,6 +27,8 @@ app.use(
   }),
 );
 app.use(cors());
+// Stripe webhook needs the raw body — must be before express.json()
+app.use("/api/subscriptions/webhook", express.raw({ type: "application/json" }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

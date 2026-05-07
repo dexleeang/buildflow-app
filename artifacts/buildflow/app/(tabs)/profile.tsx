@@ -2,7 +2,9 @@ import { Feather, Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -14,6 +16,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useAuth, isDemoUser, type UserRole } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
+import { useSubscription } from "@/context/SubscriptionContext";
+import { PaywallModal } from "@/components/PaywallModal";
+import { apiFetch, safeJson } from "@/lib/api";
 
 const ROLE_COLORS: Record<UserRole, string> = {
   builder: "#3b82f6",
@@ -35,6 +40,9 @@ export default function ProfileScreen() {
   } = useAppData();
 
   const [dismissedPrompts, setDismissedPrompts] = useState<string[]>([]);
+  const { subscription, isLoading: subLoading, refetch: refetchSub } = useSubscription();
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
 
   if (!user) return null;
 
@@ -75,6 +83,24 @@ export default function ProfileScreen() {
         },
       ]
     );
+  };
+
+  const handleOpenPortal = async () => {
+    setPortalLoading(true);
+    try {
+      const res = await apiFetch("/subscriptions/create-portal-session", { method: "POST" });
+      if (!res.ok) throw new Error("Failed");
+      const data = await safeJson<{ url: string }>(res);
+      if (Platform.OS === "web") {
+        window.open(data.url, "_blank");
+      } else {
+        await Linking.openURL(data.url);
+      }
+    } catch {
+      Alert.alert("Error", "Could not open billing portal. Please try again.");
+    } finally {
+      setPortalLoading(false);
+    }
   };
 
   const handleSwitchDemo = async (role: UserRole) => {
@@ -218,6 +244,153 @@ export default function ProfileScreen() {
             })
           )}
         </View>
+
+        {/* Subscription section — only for builders and contractors */}
+        {(user.role === "builder" || user.role === "contractor") && !isDemo && (
+          <View style={s.section}>
+            <Text style={[s.sectionLabel, { color: colors.mutedForeground }]}>SUBSCRIPTION</Text>
+            {subLoading ? (
+              <View style={[s.subCard, { backgroundColor: colors.card, borderColor: colors.border, alignItems: "center", paddingVertical: 24 }]}>
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : (
+              <View style={[s.subCard, {
+                backgroundColor: colors.card,
+                borderColor: subscription?.status === "past_due" ? "#f97316"
+                  : subscription?.status === "cancelled" ? "#ef444444"
+                  : subscription?.status === "active" ? "#22c55e44"
+                  : colors.border,
+              }]}>
+                {/* Status row */}
+                <View style={s.subStatusRow}>
+                  <View style={[s.subIconBox, {
+                    backgroundColor: subscription?.status === "active" ? "#22c55e15"
+                      : subscription?.status === "past_due" ? "#f9731615"
+                      : "#94a3b815",
+                  }]}>
+                    <Ionicons
+                      name={subscription?.status === "active" ? "checkmark-circle" : subscription?.status === "past_due" ? "alert-circle" : "close-circle"}
+                      size={22}
+                      color={subscription?.status === "active" ? "#22c55e" : subscription?.status === "past_due" ? "#f97316" : "#94a3b8"}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.subStatusLabel, { color: colors.mutedForeground }]}>Status</Text>
+                    <Text style={[s.subStatusValue, {
+                      color: subscription?.status === "active" ? "#22c55e"
+                        : subscription?.status === "past_due" ? "#f97316"
+                        : colors.foreground,
+                    }]}>
+                      {!subscription || subscription.status === "free" ? "No active plan"
+                        : subscription.status === "active" ? "Active"
+                        : subscription.status === "past_due" ? "Past Due"
+                        : "Cancelled"}
+                    </Text>
+                    {subscription?.tier && (
+                      <Text style={[s.subTierLabel, { color: colors.mutedForeground }]}>
+                        {subscription.tier === "builder" ? "Builder Plan — $499/month"
+                          : subscription.tier === "contractor_basic" ? "Contractor Plan — $299/month"
+                          : "Contractor Pro"}
+                      </Text>
+                    )}
+                  </View>
+                  <Pressable onPress={refetchSub} hitSlop={8}>
+                    <Ionicons name="refresh-outline" size={16} color={colors.mutedForeground} />
+                  </Pressable>
+                </View>
+
+                {/* Next billing */}
+                {subscription?.currentPeriodEnd && subscription.status === "active" && (
+                  <View style={[s.subBillingRow, { borderTopColor: colors.border }]}>
+                    <Ionicons name="calendar-outline" size={14} color={colors.mutedForeground} />
+                    <Text style={[s.subBillingText, { color: colors.mutedForeground }]}>
+                      Next billing: {new Date(subscription.currentPeriodEnd).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Actions */}
+                <View style={[s.subActionsRow, { borderTopColor: colors.border }]}>
+                  {(!subscription || subscription.status === "free" || subscription.status === "cancelled") ? (
+                    <Pressable
+                      style={({ pressed }) => [s.subPrimaryBtn, { opacity: pressed ? 0.85 : 1 }]}
+                      onPress={() => setShowPaywall(true)}
+                    >
+                      <Text style={s.subPrimaryBtnText}>View Plans</Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      style={({ pressed }) => [s.subManageBtn, { borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}
+                      onPress={handleOpenPortal}
+                      disabled={portalLoading}
+                    >
+                      {portalLoading ? (
+                        <ActivityIndicator size="small" color={colors.primary} />
+                      ) : (
+                        <>
+                          <Ionicons name="card-outline" size={14} color={colors.primary} />
+                          <Text style={[s.subManageBtnText, { color: colors.primary }]}>
+                            {subscription.status === "past_due" ? "Update Payment Method" : "Manage Subscription"}
+                          </Text>
+                        </>
+                      )}
+                    </Pressable>
+                  )}
+                </View>
+
+                {/* RFP Unlock for contractor_basic */}
+                {user.role === "contractor" && subscription?.tier === "contractor_basic" && subscription.status === "active" && (
+                  <View style={[s.subAddonRow, { borderTopColor: colors.border }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.subAddonTitle, { color: colors.foreground }]}>RFP & Subcontractors</Text>
+                      <Text style={[s.subAddonDesc, { color: colors.mutedForeground }]}>Post RFPs, hire subs — $199 one-time</Text>
+                    </View>
+                    <Pressable
+                      style={({ pressed }) => [s.subAddonBtn, { opacity: pressed ? 0.85 : 1 }]}
+                      onPress={() => setShowPaywall(true)}
+                    >
+                      <Text style={s.subAddonBtnText}>Unlock</Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                {/* Payment history */}
+                {subscription?.paymentHistory && subscription.paymentHistory.length > 0 && (
+                  <View style={[s.subHistorySection, { borderTopColor: colors.border }]}>
+                    <Text style={[s.subHistoryTitle, { color: colors.mutedForeground }]}>Recent Payments</Text>
+                    {subscription.paymentHistory.slice(0, 5).map((p) => (
+                      <View key={p.id} style={s.subHistoryRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[s.subHistoryDesc, { color: colors.foreground }]} numberOfLines={1}>
+                            {p.description ?? "Payment"}
+                          </Text>
+                          <Text style={[s.subHistoryDate, { color: colors.mutedForeground }]}>
+                            {new Date(p.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                          </Text>
+                        </View>
+                        <View style={{ alignItems: "flex-end" }}>
+                          <Text style={[s.subHistoryAmount, { color: colors.foreground }]}>
+                            {new Intl.NumberFormat("en-US", { style: "currency", currency: p.currency ?? "usd" }).format(p.amount / 100)}
+                          </Text>
+                          <Text style={[s.subHistoryStatus, { color: p.status === "succeeded" ? "#22c55e" : "#ef4444" }]}>
+                            {p.status}
+                          </Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+          </View>
+        )}
+
+        <PaywallModal
+          visible={showPaywall}
+          onClose={() => setShowPaywall(false)}
+          onSubscribed={() => { setShowPaywall(false); refetchSub(); }}
+          variant={user.role === "contractor" ? "contractor" : "builder"}
+        />
 
         {/* Account section */}
         <View style={s.section}>
@@ -395,6 +568,57 @@ const s = StyleSheet.create({
   accountIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   accountLabel: { fontSize: 11, fontFamily: "Inter_400Regular", marginBottom: 1 },
   accountValue: { fontSize: 14, fontFamily: "Inter_500Medium" },
+
+  subCard: {
+    borderRadius: 16, borderWidth: 1, overflow: "hidden",
+  },
+  subStatusRow: {
+    flexDirection: "row", alignItems: "center", gap: 12, padding: 16,
+  },
+  subIconBox: {
+    width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center",
+  },
+  subStatusLabel: { fontSize: 11, fontFamily: "Inter_400Regular", marginBottom: 1 },
+  subStatusValue: { fontSize: 15, fontFamily: "Inter_600SemiBold", fontWeight: "600" },
+  subTierLabel: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  subBillingRow: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1,
+  },
+  subBillingText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  subActionsRow: {
+    padding: 12, borderTopWidth: 1,
+  },
+  subPrimaryBtn: {
+    backgroundColor: "#f97316", borderRadius: 12,
+    paddingVertical: 12, alignItems: "center",
+  },
+  subPrimaryBtnText: { color: "#fff", fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  subManageBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 6, borderWidth: 1, borderRadius: 12, paddingVertical: 12,
+  },
+  subManageBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  subAddonRow: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1,
+  },
+  subAddonTitle: { fontSize: 13, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
+  subAddonDesc: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  subAddonBtn: {
+    backgroundColor: "#f97316", borderRadius: 8,
+    paddingHorizontal: 14, paddingVertical: 7,
+  },
+  subAddonBtnText: { color: "#fff", fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  subHistorySection: { borderTopWidth: 1, padding: 12, gap: 8 },
+  subHistoryTitle: { fontSize: 10, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8, marginBottom: 4 },
+  subHistoryRow: {
+    flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8,
+  },
+  subHistoryDesc: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  subHistoryDate: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
+  subHistoryAmount: { fontSize: 13, fontFamily: "Inter_700Bold" },
+  subHistoryStatus: { fontSize: 11, fontFamily: "Inter_500Medium", marginTop: 1 },
 
   signOutBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",

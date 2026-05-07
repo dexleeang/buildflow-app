@@ -29,6 +29,8 @@ import { RFPResponseModal } from "@/components/RFPResponseModal";
 import { router } from "expo-router";
 import { ActivityIndicator } from "react-native";
 import { apiFetch, safeJson } from "@/lib/api";
+import { useSubscription } from "@/context/SubscriptionContext";
+import { PaywallModal } from "@/components/PaywallModal";
 
 type SubTab = "projects" | "approvals" | "rfps";
 
@@ -71,6 +73,9 @@ export default function ProjectsScreen() {
   const [rfpLoading, setRfpLoading] = useState(false);
   const [rfpRefreshKey, setRfpRefreshKey] = useState(0);
   const [selectedRfpId, setSelectedRfpId] = useState<string | null>(null);
+  const { subscription } = useSubscription();
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallVariant, setPaywallVariant] = useState<"builder" | "contractor" | "rfp_addon">("builder");
 
   const loadRFPs = useCallback(async () => {
     if (!user || user.role === "client") return;
@@ -530,28 +535,48 @@ export default function ProjectsScreen() {
               style={[styles.asBtn, { borderBottomColor: colors.border }]}
               onPress={() => {
                 setShowActionSheet(false);
-                setShowProjectFlow(true);
+                if (subscription?.status !== "active") {
+                  setPaywallVariant(user.role === "contractor" ? "contractor" : "builder");
+                  setShowPaywall(true);
+                } else {
+                  setShowProjectFlow(true);
+                }
               }}
             >
               <Ionicons name="business-outline" size={22} color="#f97316" />
               <View>
                 <Text style={[styles.asBtnText, { color: colors.foreground }]}>New Project</Text>
-                <Text style={[styles.asBtnSub, { color: colors.mutedForeground }]}>Create and invite a client</Text>
+                <Text style={[styles.asBtnSub, { color: colors.mutedForeground }]}>
+                  {subscription?.status === "active" ? "Create and invite a client" : "Subscription required"}
+                </Text>
               </View>
+              {subscription?.status !== "active" && (
+                <Ionicons name="lock-closed-outline" size={16} color={colors.mutedForeground} style={{ marginLeft: "auto" }} />
+              )}
             </Pressable>
             {user.role === "builder" && (
               <Pressable
                 style={[styles.asBtn, { borderBottomColor: colors.border }]}
                 onPress={() => {
                   setShowActionSheet(false);
-                  setShowRFPCreate(true);
+                  if (subscription?.status !== "active") {
+                    setPaywallVariant("builder");
+                    setShowPaywall(true);
+                  } else {
+                    setShowRFPCreate(true);
+                  }
                 }}
               >
                 <Ionicons name="megaphone-outline" size={22} color="#6366f1" />
                 <View>
                   <Text style={[styles.asBtnText, { color: colors.foreground }]}>Post RFP</Text>
-                  <Text style={[styles.asBtnSub, { color: colors.mutedForeground }]}>Invite contractors to bid</Text>
+                  <Text style={[styles.asBtnSub, { color: colors.mutedForeground }]}>
+                    {subscription?.status === "active" ? "Invite contractors to bid" : "Subscription required"}
+                  </Text>
                 </View>
+                {subscription?.status !== "active" && (
+                  <Ionicons name="lock-closed-outline" size={16} color={colors.mutedForeground} style={{ marginLeft: "auto" }} />
+                )}
               </Pressable>
             )}
             <Pressable style={[styles.asCancel, { borderTopColor: colors.border }]} onPress={() => setShowActionSheet(false)}>
@@ -578,6 +603,14 @@ export default function ProjectsScreen() {
           approvalId={quoteViewState.approvalId}
         />
       )}
+
+      {/* Paywall Modal */}
+      <PaywallModal
+        visible={showPaywall}
+        onClose={() => setShowPaywall(false)}
+        onSubscribed={() => { setShowPaywall(false); setShowProjectFlow(true); }}
+        variant={paywallVariant}
+      />
 
       {/* Project Creation Flow */}
       <ProjectCreationFlow

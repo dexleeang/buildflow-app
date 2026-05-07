@@ -19,8 +19,10 @@ import { AuthProvider, useAuth, isDemoUser } from "@/context/AuthContext";
 import { AppDataProvider } from "@/context/AppDataContext";
 import { ActiveProjectProvider } from "@/context/ActiveProjectContext";
 import { VoiceAssistantProvider } from "@/context/VoiceAssistantContext";
+import { SubscriptionProvider } from "@/context/SubscriptionContext";
 import { VoiceOverlay } from "@/components/VoiceOverlay";
 import { DevRoleSwitcher } from "@/components/DevRoleSwitcher";
+import { SubscriptionBanner } from "@/components/SubscriptionBanner";
 import { getApiBaseUrl } from "@/lib/api";
 
 SplashScreen.preventAutoHideAsync();
@@ -81,6 +83,7 @@ function RootLayoutNav() {
           </Text>
         </View>
       )}
+      {!isLoading && user && <SubscriptionBanner />}
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="onboarding/index" />
         <Stack.Screen name="onboarding/signup" />
@@ -114,6 +117,7 @@ export default function RootLayout() {
       <ErrorBoundary>
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
+            <SubscriptionProvider>
             <AppDataProvider>
               <ActiveProjectProvider>
               <VoiceAssistantProvider>
@@ -127,6 +131,7 @@ export default function RootLayout() {
               </VoiceAssistantProvider>
               </ActiveProjectProvider>
             </AppDataProvider>
+            </SubscriptionProvider>
           </AuthProvider>
         </QueryClientProvider>
       </ErrorBoundary>

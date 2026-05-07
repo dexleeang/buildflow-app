@@ -11,15 +11,21 @@ import { z } from "zod/v4";
 
 // ── users ────────────────────────────────────────────────────────────────────
 export const usersTable = pgTable("users", {
-  id:           text("id").primaryKey(),
-  fullName:     text("full_name").notNull(),
-  email:        text("email").notNull().unique(),
-  phone:        text("phone").notNull(),
-  username:     text("username").notNull().unique(),
-  passwordHash: text("password_hash").notNull(),
-  role:         text("role").notNull(),
-  companyName:  text("company_name"),
-  createdAt:    timestamp("created_at").defaultNow(),
+  id:                           text("id").primaryKey(),
+  fullName:                     text("full_name").notNull(),
+  email:                        text("email").notNull().unique(),
+  phone:                        text("phone").notNull(),
+  username:                     text("username").notNull().unique(),
+  passwordHash:                 text("password_hash").notNull(),
+  role:                         text("role").notNull(),
+  companyName:                  text("company_name"),
+  createdAt:                    timestamp("created_at").defaultNow(),
+  subscriptionStatus:           text("subscription_status").default("free"),
+  subscriptionTier:             text("subscription_tier"),
+  subscriptionStartedAt:        timestamp("subscription_started_at"),
+  subscriptionCurrentPeriodEnd: timestamp("subscription_current_period_end"),
+  stripeCustomerId:             text("stripe_customer_id"),
+  stripeSubscriptionId:         text("stripe_subscription_id"),
 });
 
 // ── projects ─────────────────────────────────────────────────────────────────
@@ -42,6 +48,35 @@ export const projectsTable = pgTable("projects", {
   squareFootage:     integer("square_footage"),
   floors:            integer("floors"),
   createdAt:         timestamp("created_at").defaultNow(),
+  ownerRole:         text("owner_role").default("builder"),
+  contractorAdminId: text("contractor_admin_id"),
+  rfpUnlocked:       boolean("rfp_unlocked").default(false),
+});
+
+// ── subscriptions ─────────────────────────────────────────────────────────────
+export const subscriptionsTable = pgTable("subscriptions", {
+  id:                   text("id").primaryKey(),
+  userId:               text("user_id").notNull(),
+  tier:                 text("tier").notNull(),
+  status:               text("status").notNull(),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  stripeCustomerId:     text("stripe_customer_id"),
+  currentPeriodStart:   timestamp("current_period_start"),
+  currentPeriodEnd:     timestamp("current_period_end"),
+  cancelledAt:          timestamp("cancelled_at"),
+  createdAt:            timestamp("created_at").defaultNow(),
+});
+
+// ── payment_history ───────────────────────────────────────────────────────────
+export const paymentHistoryTable = pgTable("payment_history", {
+  id:                   text("id").primaryKey(),
+  userId:               text("user_id").notNull(),
+  amount:               integer("amount").notNull(),
+  currency:             text("currency").default("usd"),
+  status:               text("status").notNull(),
+  description:          text("description"),
+  stripePaymentIntentId: text("stripe_payment_intent_id"),
+  createdAt:            timestamp("created_at").defaultNow(),
 });
 
 // ── messages ─────────────────────────────────────────────────────────────────
@@ -56,7 +91,7 @@ export const messagesTable = pgTable("messages", {
   timestamp:   timestamp("timestamp").defaultNow(),
   isRead:      boolean("is_read").default(false),
   attachments: jsonb("attachments").$type<Record<string, unknown>[]>(),
-  channel:     text("channel").default("project"), // "project" | "team"
+  channel:     text("channel").default("project"),
 });
 
 // ── daily_updates ─────────────────────────────────────────────────────────────
@@ -265,7 +300,7 @@ export const rfpsTable = pgTable("rfps", {
   scopeOfWork:          text("scope_of_work").notNull(),
   budgetEstimate:       integer("budget_estimate"),
   dueDate:              text("due_date").notNull(),
-  status:               text("status").default("open"), // "open" | "closed" | "awarded"
+  status:               text("status").default("open"),
   createdBy:            text("created_by").notNull(),
   createdAt:            timestamp("created_at").defaultNow(),
   awardedContractorId:  text("awarded_contractor_id"),
@@ -274,26 +309,26 @@ export const rfpsTable = pgTable("rfps", {
 
 // ── rfp_responses ─────────────────────────────────────────────────────────────
 export const rfpResponsesTable = pgTable("rfp_responses", {
-  id:              text("id").primaryKey(),
-  rfpId:           text("rfp_id").notNull(),
-  contractorId:    text("contractor_id").notNull(),
-  contractorName:  text("contractor_name").notNull(),
+  id:                text("id").primaryKey(),
+  rfpId:             text("rfp_id").notNull(),
+  contractorId:      text("contractor_id").notNull(),
+  contractorName:    text("contractor_name").notNull(),
   contractorCompany: text("contractor_company"),
-  submittedAt:     timestamp("submitted_at").defaultNow(),
-  status:          text("status").default("submitted"), // "submitted" | "awarded" | "rejected"
-  totalAmount:     integer("total_amount").notNull(),
-  notes:           text("notes"),
-  pdfUrl:          text("pdf_url"),
-  lineItems:       jsonb("line_items").$type<Record<string, unknown>[]>().default([]),
+  submittedAt:       timestamp("submitted_at").defaultNow(),
+  status:            text("status").default("submitted"),
+  totalAmount:       integer("total_amount").notNull(),
+  notes:             text("notes"),
+  pdfUrl:            text("pdf_url"),
+  lineItems:         jsonb("line_items").$type<Record<string, unknown>[]>().default([]),
 });
 
 // ── rfp_invites ───────────────────────────────────────────────────────────────
 export const rfpInvitesTable = pgTable("rfp_invites", {
-  id:          text("id").primaryKey(),
-  rfpId:       text("rfp_id").notNull(),
+  id:           text("id").primaryKey(),
+  rfpId:        text("rfp_id").notNull(),
   contractorId: text("contractor_id").notNull(),
-  invitedAt:   timestamp("invited_at").defaultNow(),
-  status:      text("status").default("pending"), // "pending" | "responded" | "declined"
+  invitedAt:    timestamp("invited_at").defaultNow(),
+  status:       text("status").default("pending"),
 });
 
 // ── payments ──────────────────────────────────────────────────────────────────
@@ -311,24 +346,26 @@ export const paymentsTable = pgTable("payments", {
 });
 
 // ── Insert schemas ────────────────────────────────────────────────────────────
-export const insertUserSchema          = createInsertSchema(usersTable);
-export const insertProjectSchema       = createInsertSchema(projectsTable);
-export const insertMessageSchema       = createInsertSchema(messagesTable);
-export const insertDailyUpdateSchema   = createInsertSchema(dailyUpdatesTable);
-export const insertApprovalSchema      = createInsertSchema(approvalsTable);
-export const insertInvoiceSchema       = createInsertSchema(invoicesTable);
-export const insertQuoteSchema         = createInsertSchema(quotesTable);
-export const insertProposalSchema      = createInsertSchema(proposalsTable);
-export const insertChangeOrderSchema   = createInsertSchema(changeOrdersTable);
-export const insertCalendarEventSchema = createInsertSchema(calendarEventsTable);
-export const insertDrawingSchema       = createInsertSchema(drawingsTable);
-export const insertProjectAuditSchema  = createInsertSchema(projectAuditLogTable);
-export const insertScheduleItemSchema  = createInsertSchema(scheduleItemsTable);
-export const insertInviteSchema        = createInsertSchema(invitesTable);
-export const insertPaymentSchema       = createInsertSchema(paymentsTable);
-export const insertRfpSchema           = createInsertSchema(rfpsTable);
-export const insertRfpResponseSchema   = createInsertSchema(rfpResponsesTable);
-export const insertRfpInviteSchema     = createInsertSchema(rfpInvitesTable);
+export const insertUserSchema            = createInsertSchema(usersTable);
+export const insertProjectSchema         = createInsertSchema(projectsTable);
+export const insertMessageSchema         = createInsertSchema(messagesTable);
+export const insertDailyUpdateSchema     = createInsertSchema(dailyUpdatesTable);
+export const insertApprovalSchema        = createInsertSchema(approvalsTable);
+export const insertInvoiceSchema         = createInsertSchema(invoicesTable);
+export const insertQuoteSchema           = createInsertSchema(quotesTable);
+export const insertProposalSchema        = createInsertSchema(proposalsTable);
+export const insertChangeOrderSchema     = createInsertSchema(changeOrdersTable);
+export const insertCalendarEventSchema   = createInsertSchema(calendarEventsTable);
+export const insertDrawingSchema         = createInsertSchema(drawingsTable);
+export const insertProjectAuditSchema    = createInsertSchema(projectAuditLogTable);
+export const insertScheduleItemSchema    = createInsertSchema(scheduleItemsTable);
+export const insertInviteSchema          = createInsertSchema(invitesTable);
+export const insertPaymentSchema         = createInsertSchema(paymentsTable);
+export const insertRfpSchema             = createInsertSchema(rfpsTable);
+export const insertRfpResponseSchema     = createInsertSchema(rfpResponsesTable);
+export const insertRfpInviteSchema       = createInsertSchema(rfpInvitesTable);
+export const insertSubscriptionSchema    = createInsertSchema(subscriptionsTable);
+export const insertPaymentHistorySchema  = createInsertSchema(paymentHistoryTable);
 
 // ── Select types ──────────────────────────────────────────────────────────────
 export type User            = typeof usersTable.$inferSelect;
@@ -349,23 +386,27 @@ export type Payment         = typeof paymentsTable.$inferSelect;
 export type Rfp             = typeof rfpsTable.$inferSelect;
 export type RfpResponse     = typeof rfpResponsesTable.$inferSelect;
 export type RfpInvite       = typeof rfpInvitesTable.$inferSelect;
+export type Subscription    = typeof subscriptionsTable.$inferSelect;
+export type PaymentHistory  = typeof paymentHistoryTable.$inferSelect;
 
 // ── Insert types ──────────────────────────────────────────────────────────────
-export type InsertUser          = z.infer<typeof insertUserSchema>;
-export type InsertProject       = z.infer<typeof insertProjectSchema>;
-export type InsertMessage       = z.infer<typeof insertMessageSchema>;
-export type InsertDailyUpdate   = z.infer<typeof insertDailyUpdateSchema>;
-export type InsertApproval      = z.infer<typeof insertApprovalSchema>;
-export type InsertInvoice       = z.infer<typeof insertInvoiceSchema>;
-export type InsertQuote         = z.infer<typeof insertQuoteSchema>;
-export type InsertProposal      = z.infer<typeof insertProposalSchema>;
-export type InsertChangeOrder   = z.infer<typeof insertChangeOrderSchema>;
-export type InsertCalendarEvent = z.infer<typeof insertCalendarEventSchema>;
-export type InsertDrawing       = z.infer<typeof insertDrawingSchema>;
-export type InsertProjectAudit  = z.infer<typeof insertProjectAuditSchema>;
-export type InsertScheduleItem  = z.infer<typeof insertScheduleItemSchema>;
-export type InsertInvite        = z.infer<typeof insertInviteSchema>;
-export type InsertPayment       = z.infer<typeof insertPaymentSchema>;
-export type InsertRfp           = z.infer<typeof insertRfpSchema>;
-export type InsertRfpResponse   = z.infer<typeof insertRfpResponseSchema>;
-export type InsertRfpInvite     = z.infer<typeof insertRfpInviteSchema>;
+export type InsertUser            = z.infer<typeof insertUserSchema>;
+export type InsertProject         = z.infer<typeof insertProjectSchema>;
+export type InsertMessage         = z.infer<typeof insertMessageSchema>;
+export type InsertDailyUpdate     = z.infer<typeof insertDailyUpdateSchema>;
+export type InsertApproval        = z.infer<typeof insertApprovalSchema>;
+export type InsertInvoice         = z.infer<typeof insertInvoiceSchema>;
+export type InsertQuote           = z.infer<typeof insertQuoteSchema>;
+export type InsertProposal        = z.infer<typeof insertProposalSchema>;
+export type InsertChangeOrder     = z.infer<typeof insertChangeOrderSchema>;
+export type InsertCalendarEvent   = z.infer<typeof insertCalendarEventSchema>;
+export type InsertDrawing         = z.infer<typeof insertDrawingSchema>;
+export type InsertProjectAudit    = z.infer<typeof insertProjectAuditSchema>;
+export type InsertScheduleItem    = z.infer<typeof insertScheduleItemSchema>;
+export type InsertInvite          = z.infer<typeof insertInviteSchema>;
+export type InsertPayment         = z.infer<typeof insertPaymentSchema>;
+export type InsertRfp             = z.infer<typeof insertRfpSchema>;
+export type InsertRfpResponse     = z.infer<typeof insertRfpResponseSchema>;
+export type InsertRfpInvite       = z.infer<typeof insertRfpInviteSchema>;
+export type InsertSubscription    = z.infer<typeof insertSubscriptionSchema>;
+export type InsertPaymentHistory  = z.infer<typeof insertPaymentHistorySchema>;

@@ -1,13 +1,17 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, projectsTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { isProjectAdmin } from "../lib/projectAdmin.js";
 
 const router: IRouter = Router();
 
 function projectsForUser(userId: string, role: string) {
   if (role === "builder") return eq(projectsTable.builderId, userId);
-  if (role === "contractor") return sql`${projectsTable.contractorIds} @> ${JSON.stringify([userId])}::jsonb`;
+  if (role === "contractor") return or(
+    sql`${projectsTable.contractorIds} @> ${JSON.stringify([userId])}::jsonb`,
+    eq(projectsTable.builderId, userId),
+  );
   return eq(projectsTable.clientId, userId);
 }
 
@@ -34,7 +38,11 @@ router.get("/projects/:id", async (req: Request, res: Response): Promise<void> =
 
     const hasAccess =
       (role === "builder" && row.builderId === userId) ||
-      (role === "contractor" && (row.contractorIds as string[]).includes(userId)) ||
+      (role === "contractor" && (
+        (row.contractorIds as string[]).includes(userId) ||
+        row.builderId === userId ||
+        row.contractorAdminId === userId
+      )) ||
       (role === "client" && row.clientId === userId);
 
     if (!hasAccess) { res.status(403).json({ error: "Forbidden" }); return; }
@@ -77,10 +85,20 @@ router.post("/projects", async (req: Request, res: Response): Promise<void> => {
     const id = `proj-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const clientId = parsed.data.clientId ?? userId;
     const { clientId: _omit, ...rest } = parsed.data;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
+    const ownerRole = role === "contractor" ? "contractor" : "builder";
+    const contractorAdminId = role === "contractor" ? userId : null;
+
     const [row] = await db
       .insert(projectsTable)
-      .values({ id, builderId: userId, clientId, ...rest } as any)
+      .values({
+        id,
+        builderId: userId,
+        clientId,
+        ownerRole,
+        ...(contractorAdminId ? { contractorAdminId } : {}),
+        ...rest,
+      } as any)
       .returning();
     res.status(201).json(row);
   } catch (err) {
@@ -94,7 +112,7 @@ const UpdateStatusBody = z.object({
 });
 
 router.patch("/projects/:id/status", async (req: Request, res: Response): Promise<void> => {
-  const { userId, role } = req.user!;
+  const { userId } = req.user!;
   const parsed = UpdateStatusBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid request body" });
@@ -104,7 +122,7 @@ router.patch("/projects/:id/status", async (req: Request, res: Response): Promis
     const projectId = req.params.id as string;
     const [existing] = await db.select().from(projectsTable).where(eq(projectsTable.id, projectId)).limit(1);
     if (!existing) { res.status(404).json({ error: "Project not found" }); return; }
-    if (role !== "builder" || existing.builderId !== userId) { res.status(403).json({ error: "Forbidden" }); return; }
+    if (!isProjectAdmin(existing, userId)) { res.status(403).json({ error: "Forbidden" }); return; }
     const [row] = await db
       .update(projectsTable)
       .set({ status: parsed.data.status })

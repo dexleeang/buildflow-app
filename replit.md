@@ -12,7 +12,12 @@ BuildFlow is a construction project management app for builders, contractors, an
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 
 **Required Environment Variables:**
-- `STRIPE_SECRET_KEY` (for real payment processing)
+- `STRIPE_SECRET_KEY` (for real payment processing + subscriptions)
+- `STRIPE_PRICE_BUILDER` — Stripe Price ID for Builder plan ($499/mo)
+- `STRIPE_PRICE_CONTRACTOR_BASIC` — Stripe Price ID for Contractor plan ($299/mo)
+- `STRIPE_PRICE_CONTRACTOR_PRO_UPGRADE` — Stripe Price ID for RFP unlock ($199 one-time)
+- `STRIPE_WEBHOOK_SECRET` — Stripe webhook signing secret
+- `STRIPE_PORTAL_RETURN_URL` — (optional) return URL after Stripe portal session
 - `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` (for email invites)
 
 ## Stack
@@ -29,33 +34,38 @@ BuildFlow is a construction project management app for builders, contractors, an
 
 ## Where things live
 
-- `apps/` — Contains main applications (e.g., `api-server`, `buildflow`).
-- `packages/` — Houses shared libraries and utilities (e.g., `api-spec`, `db`, `integrations-anthropic-ai`, `scripts`).
-- `artifacts/buildflow/` — Expo mobile app source.
-    - `context/AuthContext.tsx` — Role-based authentication.
-    - `context/AppDataContext.tsx` — Demo data management.
-    - `app/` — Expo Router file-based routing.
-    - `components/` — Reusable UI components.
-- `packages/db/schema.ts` — Database schema definition.
-- `packages/api-spec/openapi.yaml` — OpenAPI specification for API contracts.
+- `artifacts/buildflow/` — Expo mobile app source
+    - `context/AuthContext.tsx` — Role-based authentication
+    - `context/AppDataContext.tsx` — Demo data management
+    - `context/SubscriptionContext.tsx` — Subscription status provider
+    - `lib/permissions.ts` — Permission engine (canCreateProject, canPostRFP, etc.)
+    - `components/PaywallModal.tsx` — Reusable paywall sheet
+    - `components/SubscriptionBanner.tsx` — Amber lockout banner for past_due/cancelled
+    - `app/` — Expo Router file-based routing
+- `artifacts/api-server/src/routes/subscriptions.ts` — Stripe subscription endpoints
+- `artifacts/api-server/src/lib/projectAdmin.ts` — `isProjectAdmin()` helper
+- `lib/db/src/schema/index.ts` — Database schema (source of truth)
 
 ## Architecture decisions
 
-- **Monorepo Structure**: Uses pnpm workspaces for managing multiple packages with shared dependencies, ensuring consistent tooling and efficient dependency management.
-- **Role-Based Access Control**: Implemented at the application level (`AuthContext.tsx`) to manage user permissions and UI presentation based on `Builder`, `Contractor`, and `Client` roles.
-- **Demo Data Integration**: `AppDataContext.tsx` provides a robust system for seeding and managing demo data, crucial for development and showcasing features without a live backend. Data versioning (`buildflow_data_version`) is used for schema evolution.
-- **AI-Powered Workflows**: Integrates Anthropic's Claude for features like AI-powered proposal generation and voice command intent detection, enhancing user productivity.
-- **Deep Linking for Invites**: The invite system supports deep linking (`app/invite/[code].tsx`) for a seamless user onboarding experience, pre-filling signup forms with invite codes.
+- **Monorepo Structure**: pnpm workspaces for consistent tooling and dependency management.
+- **Role-Based Access Control**: Implemented at the application level (`AuthContext.tsx`) with a dedicated permissions engine (`lib/permissions.ts`) for subscription-aware gating.
+- **Subscription System**: Stripe Checkout + webhook-driven status updates. Subscription data stored on `usersTable` (status, tier, period end, Stripe IDs). Webhook raw body is parsed before `express.json()` in `app.ts`.
+- **Contractor Admin Mode**: Contractors can create their own projects — stored with `ownerRole: "contractor"` and `contractorAdminId`. `isProjectAdmin()` helper checks both `builderId` and `contractorAdminId`.
+- **Demo Data Integration**: `AppDataContext.tsx` provides seeded demo data without a live backend. Data versioning (`buildflow_data_version`) handles schema evolution.
+- **AI-Powered Workflows**: Integrates Anthropic's Claude for AI-powered proposal generation and voice command intent detection.
 
 ## Product
 
 - **Project Management**: Create, manage, and track construction projects from planning to completion.
+- **Subscription Paywalls**: Builder ($499/mo) and Contractor ($299/mo) plans gate project creation, RFPs, proposals, and invoices. Past-due accounts enter read-only mode with a persistent amber banner.
+- **Contractor Admin Mode**: Contractors with a subscription can create and fully manage their own projects.
+- **RFP Add-on**: Contractors can unlock RFP & subcontractor features for a $199 one-time fee.
 - **Communication**: Real-time messaging with project-wide and team-only channels.
-- **Approvals & Signatures**: Facilitate client approvals with typed e-signatures for quotes, change orders, and other documents.
-- **Financial Management**: Generate and manage quotes, invoices, and process payments.
-- **Daily Updates**: Post site updates with photos and categorize them for easy tracking.
-- **RFP System**: Builders can create RFPs, invite contractors, and award bids; contractors can respond to RFPs.
-- **Voice AI Assistant**: Interact with the app using voice commands for tasks like adding calendar events or daily updates.
+- **Approvals & Signatures**: Client approvals with typed e-signatures for quotes and change orders.
+- **Financial Management**: Quotes, invoices, and payment processing.
+- **Daily Updates**: Site updates with photos and categories.
+- **Voice AI Assistant**: Voice commands for calendar events, daily updates, and more.
 
 ## User preferences
 
@@ -63,18 +73,17 @@ BuildFlow is a construction project management app for builders, contractors, an
 
 ## Gotchas
 
-- **DB Schema Changes**: Always run `pnpm --filter @workspace/db run push` after modifying `packages/db/schema.ts` to apply changes to the development database.
-- **API Spec Regeneration**: If OpenAPI spec (`packages/api-spec/openapi.yaml`) is updated, run `pnpm --filter @workspace/api-spec run codegen` to regenerate API hooks and Zod schemas.
-- **Stripe vs. Simulated Payments**: Payment processing behaves differently based on the presence of `STRIPE_SECRET_KEY`. Ensure correct env var is set for desired behavior.
-- **SMTP for Invites**: Email sending for invites is skipped if SMTP environment variables (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`) are not configured.
-- **Native Voice Transcription**: Requires a dev build of the Expo app for full voice transcription functionality (due to `expo-av` requirements).
+- **DB Schema Changes**: Always run `pnpm --filter @workspace/db run push` after modifying `lib/db/src/schema/index.ts`.
+- **Stripe Webhook Raw Body**: `/api/subscriptions/webhook` uses `express.raw()` registered in `app.ts` BEFORE `express.json()`. Do not reorder.
+- **Stripe API Version**: Must match the installed `stripe` package — currently `2026-04-22.dahlia`.
+- **Stripe vs. Simulated Payments**: Invoice payment processing falls back to simulation when `STRIPE_SECRET_KEY` is absent. Subscription endpoints will error without it.
+- **API Spec Regeneration**: If `packages/api-spec/openapi.yaml` is updated, run `pnpm --filter @workspace/api-spec run codegen`.
+- **SMTP for Invites**: Email sending for invites is skipped if SMTP env vars are absent.
+- **Native Voice Transcription**: Requires a dev build of the Expo app (due to `expo-av` requirements).
 
 ## Pointers
 
-- [pnpm-workspace skill](https://replit.com/path/to/pnpm-workspace-skill)
 - [Expo Router documentation](https://docs.expo.dev/router/overview/)
 - [Drizzle ORM documentation](https://orm.drizzle.team/docs/overview)
-- [Zod documentation](https://zod.dev/)
-- [Orval documentation](https://orval.dev/)
-- [Anthropic AI documentation](https://docs.anthropic.com/)
 - [Stripe API documentation](https://stripe.com/docs/api)
+- [Stripe Webhooks guide](https://stripe.com/docs/webhooks)
