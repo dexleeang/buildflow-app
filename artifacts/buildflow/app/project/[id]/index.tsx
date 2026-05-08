@@ -18,12 +18,19 @@ import { useAppData, type DailyUpdate, type UpdateCategory, type Message, type D
 import { StatusBadge } from "@/components/StatusBadge";
 import { LargePhotoGrid } from "@/components/UpdatePhotoCard";
 import { CreateUpdateSheet } from "@/components/CreateUpdateSheet";
+import { BudgetCard } from "@/components/BudgetCard";
+import { TimeClockWidget } from "@/components/TimeClockWidget";
+import { SelectionsTab } from "@/components/SelectionsTab";
+import { TodosTab } from "@/components/TodosTab";
 
 const BASE_TABS = [
   { key: "overview", label: "Overview" },
   { key: "schedule", label: "Schedule" },
   { key: "updates", label: "Updates" },
   { key: "changes", label: "Changes" },
+  { key: "todos", label: "To-Dos" },
+  { key: "selections", label: "Selections" },
+  { key: "timelog", label: "Time Log" },
   { key: "files", label: "Files" },
   { key: "invoices", label: "Invoices" },
   { key: "quote", label: "Quote" },
@@ -787,6 +794,15 @@ export default function ProjectDetailScreen() {
       contentContainerStyle={styles.tabContent}
       showsVerticalScrollIndicator={false}
     >
+      {(project.budgetEstimated || project.budgetInvoiced || project.budgetPaid) ? (
+        <BudgetCard
+          budgetEstimated={project.budgetEstimated ?? 0}
+          budgetApprovedChanges={project.budgetApprovedChanges ?? 0}
+          budgetInvoiced={project.budgetInvoiced ?? 0}
+          budgetPaid={project.budgetPaid ?? 0}
+          role={user?.role}
+        />
+      ) : null}
       {invoices.map((inv) => (
         <View
           key={inv.id}
@@ -1076,12 +1092,52 @@ export default function ProjectDetailScreen() {
     );
   };
 
+  const projectMembers = [
+    ...(project.builderId ? [{ id: project.builderId, name: project.clientName ?? "Builder", role: "builder" }] : []),
+    ...((project.contractorIds ?? []) as string[]).map((cid, i) => ({
+      id: cid,
+      name: `Contractor ${i + 1}`,
+      role: "contractor",
+    })),
+  ];
+
+  const renderTimelog = () => (
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.tabContent} showsVerticalScrollIndicator={false}>
+        {user && (user.role === "builder" || user.role === "contractor") && (
+          <TimeClockWidget projectId={project.id} projectName={project.name} />
+        )}
+        {user?.role === "builder" && (
+          <Text style={[{ fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 8 }, { color: colors.mutedForeground }]}>
+            Tap the clock icon in a contractor's profile to view their full time log.
+          </Text>
+        )}
+      </ScrollView>
+    </View>
+  );
+
+  const renderSelections = () => (
+    <SelectionsTab projectId={project.id} userRole={user?.role ?? "client"} />
+  );
+
+  const renderTodos = () => (
+    <TodosTab
+      projectId={project.id}
+      userRole={user?.role ?? "client"}
+      userId={user?.id ?? ""}
+      projectMembers={projectMembers}
+    />
+  );
+
   const renderTab = () => {
     switch (activeTab) {
       case "overview": return renderOverview();
       case "schedule": return renderSchedule();
       case "updates": return renderUpdates();
       case "changes": return renderChangeOrders();
+      case "timelog": return renderTimelog();
+      case "selections": return renderSelections();
+      case "todos": return renderTodos();
       case "files": return renderFiles();
       case "invoices": return renderInvoices();
       case "quote": return renderQuote();

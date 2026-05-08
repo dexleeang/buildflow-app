@@ -5,6 +5,7 @@ import {
   boolean,
   timestamp,
   jsonb,
+  real,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -30,27 +31,31 @@ export const usersTable = pgTable("users", {
 
 // ── projects ─────────────────────────────────────────────────────────────────
 export const projectsTable = pgTable("projects", {
-  id:                text("id").primaryKey(),
-  name:              text("name").notNull(),
-  address:           text("address").notNull(),
-  clientId:          text("client_id").notNull(),
-  clientEmail:       text("client_email"),
-  clientName:        text("client_name"),
-  builderId:         text("builder_id").notNull(),
-  contractorIds:     jsonb("contractor_ids").$type<string[]>().default([]),
-  status:            text("status").notNull(),
-  stage:             text("stage").notNull(),
-  completionPercent: integer("completion_percent").default(0),
-  startDate:         text("start_date").notNull(),
-  estimatedEndDate:  text("estimated_end_date").notNull(),
-  description:       text("description").notNull(),
-  projectType:       text("project_type"),
-  squareFootage:     integer("square_footage"),
-  floors:            integer("floors"),
-  createdAt:         timestamp("created_at").defaultNow(),
-  ownerRole:         text("owner_role").default("builder"),
-  contractorAdminId: text("contractor_admin_id"),
-  rfpUnlocked:       boolean("rfp_unlocked").default(false),
+  id:                     text("id").primaryKey(),
+  name:                   text("name").notNull(),
+  address:                text("address").notNull(),
+  clientId:               text("client_id").notNull(),
+  clientEmail:            text("client_email"),
+  clientName:             text("client_name"),
+  builderId:              text("builder_id").notNull(),
+  contractorIds:          jsonb("contractor_ids").$type<string[]>().default([]),
+  status:                 text("status").notNull(),
+  stage:                  text("stage").notNull(),
+  completionPercent:      integer("completion_percent").default(0),
+  startDate:              text("start_date").notNull(),
+  estimatedEndDate:       text("estimated_end_date").notNull(),
+  description:            text("description").notNull(),
+  projectType:            text("project_type"),
+  squareFootage:          integer("square_footage"),
+  floors:                 integer("floors"),
+  createdAt:              timestamp("created_at").defaultNow(),
+  ownerRole:              text("owner_role").default("builder"),
+  contractorAdminId:      text("contractor_admin_id"),
+  rfpUnlocked:            boolean("rfp_unlocked").default(false),
+  budgetEstimated:        integer("budget_estimated").default(0),
+  budgetApprovedChanges:  integer("budget_approved_changes").default(0),
+  budgetInvoiced:         integer("budget_invoiced").default(0),
+  budgetPaid:             integer("budget_paid").default(0),
 });
 
 // ── subscriptions ─────────────────────────────────────────────────────────────
@@ -331,6 +336,63 @@ export const rfpInvitesTable = pgTable("rfp_invites", {
   status:       text("status").default("pending"),
 });
 
+// ── time_clock ────────────────────────────────────────────────────────────────
+export const timeClockTable = pgTable("time_clock", {
+  id:             text("id").primaryKey(),
+  projectId:      text("project_id").notNull(),
+  userId:         text("user_id").notNull(),
+  userName:       text("user_name").notNull(),
+  userRole:       text("user_role").notNull(),
+  clockInAt:      timestamp("clock_in_at").notNull(),
+  clockOutAt:     timestamp("clock_out_at"),
+  durationMinutes: integer("duration_minutes"),
+  locationLat:    real("location_lat"),
+  locationLng:    real("location_lng"),
+  locationLabel:  text("location_label"),
+  notes:          text("notes"),
+  createdAt:      timestamp("created_at").defaultNow(),
+});
+
+// ── selections ────────────────────────────────────────────────────────────────
+export const selectionsTable = pgTable("selections", {
+  id:               text("id").primaryKey(),
+  projectId:        text("project_id").notNull(),
+  createdBy:        text("created_by").notNull(),
+  category:         text("category").notNull(),
+  title:            text("title").notNull(),
+  description:      text("description"),
+  deadline:         text("deadline"),
+  status:           text("status").default("pending"),
+  options:          jsonb("options").$type<Record<string, unknown>[]>().default([]),
+  selectedOptionId: text("selected_option_id"),
+  selectedAt:       timestamp("selected_at"),
+  selectedBy:       text("selected_by"),
+  approvedAt:       timestamp("approved_at"),
+  approvedBy:       text("approved_by"),
+  lockedAt:         timestamp("locked_at"),
+  budgetImpact:     integer("budget_impact").default(0),
+  createdAt:        timestamp("created_at").defaultNow(),
+});
+
+// ── todos ─────────────────────────────────────────────────────────────────────
+export const todosTable = pgTable("todos", {
+  id:               text("id").primaryKey(),
+  projectId:        text("project_id").notNull(),
+  createdBy:        text("created_by").notNull(),
+  assignedTo:       jsonb("assigned_to").$type<string[]>().default([]),
+  assignedToNames:  jsonb("assigned_to_names").$type<string[]>().default([]),
+  title:            text("title").notNull(),
+  description:      text("description"),
+  dueDate:          text("due_date"),
+  priority:         text("priority").default("normal"),
+  status:           text("status").default("open"),
+  visibleToClient:  boolean("visible_to_client").default(false),
+  completedAt:      timestamp("completed_at"),
+  completedBy:      text("completed_by"),
+  checklistItems:   jsonb("checklist_items").$type<Record<string, unknown>[]>().default([]),
+  createdAt:        timestamp("created_at").defaultNow(),
+});
+
 // ── payments ──────────────────────────────────────────────────────────────────
 export const paymentsTable = pgTable("payments", {
   id:                    text("id").primaryKey(),
@@ -366,6 +428,9 @@ export const insertRfpResponseSchema     = createInsertSchema(rfpResponsesTable)
 export const insertRfpInviteSchema       = createInsertSchema(rfpInvitesTable);
 export const insertSubscriptionSchema    = createInsertSchema(subscriptionsTable);
 export const insertPaymentHistorySchema  = createInsertSchema(paymentHistoryTable);
+export const insertTimeClockSchema       = createInsertSchema(timeClockTable);
+export const insertSelectionSchema       = createInsertSchema(selectionsTable);
+export const insertTodoSchema            = createInsertSchema(todosTable);
 
 // ── Select types ──────────────────────────────────────────────────────────────
 export type User            = typeof usersTable.$inferSelect;
@@ -388,6 +453,9 @@ export type RfpResponse     = typeof rfpResponsesTable.$inferSelect;
 export type RfpInvite       = typeof rfpInvitesTable.$inferSelect;
 export type Subscription    = typeof subscriptionsTable.$inferSelect;
 export type PaymentHistory  = typeof paymentHistoryTable.$inferSelect;
+export type TimeClock       = typeof timeClockTable.$inferSelect;
+export type Selection       = typeof selectionsTable.$inferSelect;
+export type Todo            = typeof todosTable.$inferSelect;
 
 // ── Insert types ──────────────────────────────────────────────────────────────
 export type InsertUser            = z.infer<typeof insertUserSchema>;
@@ -410,3 +478,6 @@ export type InsertRfpResponse     = z.infer<typeof insertRfpResponseSchema>;
 export type InsertRfpInvite       = z.infer<typeof insertRfpInviteSchema>;
 export type InsertSubscription    = z.infer<typeof insertSubscriptionSchema>;
 export type InsertPaymentHistory  = z.infer<typeof insertPaymentHistorySchema>;
+export type InsertTimeClock       = z.infer<typeof insertTimeClockSchema>;
+export type InsertSelection       = z.infer<typeof insertSelectionSchema>;
+export type InsertTodo            = z.infer<typeof insertTodoSchema>;

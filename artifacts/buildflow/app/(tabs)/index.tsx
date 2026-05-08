@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -21,6 +21,7 @@ import { ProjectDrawer } from "@/components/ProjectDrawer";
 import { NewProjectActionSheet } from "@/components/NewProjectActionSheet";
 import { ProjectCreationFlow } from "@/components/ProjectCreationFlow";
 import { WalkthroughModal } from "@/components/WalkthroughModal";
+import { apiFetch } from "@/lib/api";
 
 function formatBadge(n: number): string {
   return n > 99 ? "99+" : String(n);
@@ -679,12 +680,28 @@ const builderS = StyleSheet.create({
 // CONTRACTOR HOME
 // ═══════════════════════════════════════════════════════════════════════════════
 
+interface UrgentTodo {
+  id: string;
+  title: string;
+  priority: string;
+  dueDate?: string | null;
+  projectId: string;
+}
+
 function ContractorHome({ onMenuPress, activeProjectId }: { onMenuPress: () => void; activeProjectId: string | null }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { getUserProjects, scheduleItems, messages, dailyUpdates, getProjectById } = useAppData();
   const [showPostUpdate, setShowPostUpdate] = useState(false);
+  const [urgentTodos, setUrgentTodos] = useState<UrgentTodo[]>([]);
+
+  useEffect(() => {
+    apiFetch("/todos/my-tasks/urgent")
+      .then((r) => r.ok ? r.json() : [])
+      .then((rows) => setUrgentTodos(rows as UrgentTodo[]))
+      .catch(() => {});
+  }, []);
 
   if (!user) return null;
 
@@ -800,6 +817,39 @@ function ContractorHome({ onMenuPress, activeProjectId }: { onMenuPress: () => v
                 );
               })}
             </ScrollView>
+          </View>
+        )}
+
+        {/* ── My Tasks ── */}
+        {urgentTodos.length > 0 && (
+          <View style={s.section}>
+            <SectionLabel title="MY TASKS" />
+            <View style={{ gap: 8 }}>
+              {urgentTodos.map((todo) => {
+                const pColor = todo.priority === "urgent" ? "#ef4444" : todo.priority === "high" ? "#f59e0b" : "#64748b";
+                const proj = getProjectById(todo.projectId);
+                return (
+                  <Pressable
+                    key={todo.id}
+                    style={({ pressed }) => [contrS.fromBuilderCard, { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.9 : 1 }]}
+                    onPress={() => router.push(`/project/${todo.projectId}` as any)}
+                  >
+                    <View style={[contrS.builderIconBox, { backgroundColor: `${pColor}18` }]}>
+                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: pColor }} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[contrS.builderTitle, { color: colors.foreground }]} numberOfLines={1}>{todo.title}</Text>
+                      <Text style={[contrS.builderMeta, { color: colors.mutedForeground }]}>
+                        {proj?.name ?? "Unknown project"}{todo.dueDate ? ` · Due ${todo.dueDate}` : ""}
+                      </Text>
+                    </View>
+                    <View style={[{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, backgroundColor: `${pColor}18` }]}>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: pColor, textTransform: "capitalize" }}>{todo.priority}</Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         )}
 

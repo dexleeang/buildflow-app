@@ -166,7 +166,7 @@ router.patch("/proposals/:id/status", async (req: Request, res: Response): Promi
     if (status === "accepted" && existing.projectId) {
       await db
         .update(projectsTable)
-        .set({ status: "active" })
+        .set({ status: "active", budgetEstimated: existing.total ?? 0 })
         .where(eq(projectsTable.id, existing.projectId));
     }
 

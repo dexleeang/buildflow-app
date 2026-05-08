@@ -21,6 +21,9 @@ import rfpRouter from "./rfp.js";
 import uploadsRouter from "./uploads.js";
 import contractorsRouter from "./contractors.js";
 import subscriptionsRouter from "./subscriptions.js";
+import timeclockRouter from "./timeclock.js";
+import selectionsRouter from "./selections.js";
+import todosRouter from "./todos.js";
 
 const router: IRouter = Router();
 
@@ -48,5 +51,8 @@ router.use(rfpRouter);
 router.use(uploadsRouter);
 router.use(contractorsRouter);
 router.use(subscriptionsRouter);
+router.use(timeclockRouter);
+router.use(selectionsRouter);
+router.use(todosRouter);
 
 export default router;

@@ -2,6 +2,7 @@ import { Router, type IRouter, type Request, type Response } from "express";
 import { db, changeOrdersTable, projectsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { recalculateProjectBudget } from "../lib/budget.js";
 
 const router: IRouter = Router();
 
@@ -70,6 +71,11 @@ router.patch("/change-orders/:id", async (req: Request, res: Response): Promise<
       .where(eq(changeOrdersTable.id, req.params.id as string))
       .returning();
     if (!row) { res.status(404).json({ error: "Change order not found" }); return; }
+
+    if (parsed.data.status === "approved") {
+      await recalculateProjectBudget(row.projectId);
+    }
+
     res.json(row);
   } catch (err) {
     req.log.error({ err }, "PATCH /change-orders/:id failed");

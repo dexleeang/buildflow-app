@@ -85,6 +85,10 @@ export interface Project {
   ownerRole?: string;
   contractorAdminId?: string | null;
   rfpUnlocked?: boolean;
+  budgetEstimated?: number;
+  budgetApprovedChanges?: number;
+  budgetInvoiced?: number;
+  budgetPaid?: number;
 }
 
 export interface CreateProjectInput {

@@ -3,6 +3,7 @@ import { db, invoicesTable } from "@workspace/db";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getUserProjectIds } from "../lib/db-helpers.js";
+import { recalculateProjectBudget } from "../lib/budget.js";
 
 const router: IRouter = Router();
 
@@ -52,6 +53,7 @@ router.post("/invoices", async (req: Request, res: Response): Promise<void> => {
   try {
     const id = `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const [row] = await db.insert(invoicesTable).values({ id, ...parsed.data }).returning();
+    await recalculateProjectBudget(parsed.data.projectId);
     res.status(201).json(row);
   } catch (err) {
     req.log.error({ err }, "POST /invoices failed");

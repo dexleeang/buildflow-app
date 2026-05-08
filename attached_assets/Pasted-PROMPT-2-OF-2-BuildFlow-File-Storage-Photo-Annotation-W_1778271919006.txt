@@ -1,0 +1,125 @@
+PROMPT 2 OF 2
+
+BuildFlow — File Storage, Photo Annotation, Warranty Tracking & Bug Fixes
+This prompt builds on Prompt 1. Only run this after Prompt 1 is fully complete and verified.
+
+PHASE 1 — DATABASE: FILE STORAGE AND WARRANTY TABLES
+In lib/db/src/schema/index.ts add:
+filesTable — general file storage for any file type
+
+id (text, primary key)
+projectId (text, notNull)
+uploadedBy (text, notNull)
+uploadedByName (text, notNull)
+uploadedByRole (text, notNull)
+fileName (text, notNull)
+fileType (text, notNull) — mime type
+fileSize (integer, notNull) — bytes
+url (text, notNull)
+folder (text, default "General") — builder-defined folder name
+description (text, nullable)
+uploadedAt (timestamp, defaultNow)
+
+warrantiesTable
+
+id (text, primary key)
+projectId (text, notNull)
+createdBy (text, notNull)
+title (text, notNull)
+description (text, notNull)
+category (text, notNull) — "Structural", "Roofing", "Plumbing", "Electrical", "HVAC", "Appliances", "Finishes", "Other"
+startDate (text, notNull)
+endDate (text, notNull)
+warrantyProvider (text, nullable)
+contactInfo (text, nullable)
+status (text, default "active") — "active", "expiring_soon", "expired", "claimed"
+claimsLog (jsonb, default []) — array of { id, description, reportedAt, reportedBy, resolvedAt, resolution }
+documentUrl (text, nullable)
+createdAt (timestamp, defaultNow)
+
+Run pnpm --filter @workspace/db run push. Confirm tables created.
+
+PHASE 2 — API: FILE STORAGE ENDPOINTS
+In artifacts/api-server/src/routes/uploads.ts expand the existing file upload endpoint:
+POST /files/upload — Authenticated. Accepts multipart form with fields: file, projectId, folder (optional, default "General"), description (optional). Accepts any file type up to 50MB. Saves file to uploads/[projectId]/[filename]. Creates a filesTable record. Returns the file record. Serve files statically via app.use("/uploads", express.static("uploads")).
+GET /files/:projectId — Returns all files for a project grouped by folder. All project members can access.
+DELETE /files/:id — Uploader or builder only. Removes the file record. Does not delete the physical file (preserve data).
+PATCH /files/:id — Update folder or description only. Uploader or builder only.
+
+PHASE 3 — API: WARRANTY ENDPOINTS
+Create artifacts/api-server/src/routes/warranties.ts:
+GET /warranties/:projectId — All project members can view.
+POST /warranties — Builder and admin Contractor only. Creates warranty record.
+POST /warranties/:id/claim — Client only. Adds a claim to the claimsLog array. Sets status to "claimed". Sends notification to builder: "[Client Name] submitted a warranty claim for [Title]."
+PATCH /warranties/:id/resolve — Builder only. Adds resolution to the most recent open claim in claimsLog.
+A daily cron job or on-fetch check: if a warranty's endDate is within 30 days and status is "active", set status to "expiring_soon" and notify the builder.
+
+PHASE 4 — UI: GENERAL FILE STORAGE
+Expand the existing Drawings tab in the project detail screen into a full "Files" tab that handles all file types:
+
+Keep the existing drawings categories (Architectural, Structural, Electrical, etc.) as a "Drawings" section
+Add a "General Files" section below with folder-based organisation
+Folders shown as collapsible sections — builder can create new folders by typing a name in an "Add Folder" input
+Each file row shows: file type icon (PDF, image, Word, Excel, other), file name, uploader name, upload date, file size
+Tapping a PDF or image opens a preview. Other file types show a "Download" button
+"Upload File" button at the top — opens file picker supporting all file types — calls POST /files/upload
+Client can view and download all files but cannot upload or delete
+
+
+PHASE 5 — UI: PHOTO ANNOTATION
+In artifacts/buildflow/components/UpdatePhotoCard.tsx and the update thread screen, add photo annotation:
+When a builder or contractor taps on a photo in an update card, it opens a full-screen photo viewer. Add an "Annotate" button in the top right of the viewer. Tapping enters annotation mode:
+
+A simple toolbar appears at the bottom: Arrow tool, Circle tool, Text tool, colour picker (red, yellow, white), undo button, Done button
+Arrow tool: tap and drag to draw an arrow on the photo
+Circle tool: tap and drag to draw a circle
+Text tool: tap to place a text label, keyboard appears to type it
+Annotations are drawn on a canvas layer over the photo using React Native's react-native-svg or a simple canvas approach
+Tapping Done saves the annotated image as a new photo alongside the original in the update
+The annotated version shows a small "Annotated" badge in the corner of the photo card
+Annotation only available to Builder and Contractor roles — clients view photos only
+
+
+PHASE 6 — UI: WARRANTY TRACKING
+Add a "Warranty" tab to the project detail screen — visible after project status is "completed" or manually enabled by the builder.
+Warranty list view:
+
+Cards grouped by category
+Each card shows: title, provider, start/end dates, status badge (Active in green, Expiring Soon in amber, Expired in red, Claimed in blue)
+A progress bar showing how much of the warranty period has elapsed
+"Add Warranty" button — builder only
+
+For clients:
+
+Same list view but with a "Submit Claim" button on each active warranty
+Claim form: description of the issue, optional photo upload, submit
+After submitting: shows "Claim submitted — your builder will be in touch"
+
+Create artifacts/buildflow/components/AddWarrantyModal.tsx — form with all warranty fields. Category picker, date pickers for start/end, optional document upload.
+
+PHASE 7 — VISUAL AND UX FIXES
+Fix every remaining visual issue across the app:
+
+Every dropdown and picker must have dark card background with clearly readable text — no same-colour-on-same-colour anywhere
+Every TextInput must have a visible focus border in the gold accent colour when tapped
+All pill selectors must show gold border and gold text when selected, muted border and muted text when unselected
+Every modal background must be the card colour — not transparent
+The hamburger drawer must open smoothly with a 250ms animation every time — add useCallback to the open handler so it never silently fails
+Messages compose button must be fully wired — opens project selector sheet then navigates to that project's messages
+All badge counts cap at 99+
+Sign out shows confirmation dialog, clears all storage keys, navigates to onboarding
+Remove any remaining hardcoded demo data showing for real users
+The Dev Role Switcher only renders when __DEV__ is true AND user is a demo account
+
+
+PHASE 8 — FINAL VERIFICATION
+Run pnpm run typecheck — zero errors.
+Confirm:
+
+Upload any file type to a project — it appears in the Files tab in the correct folder
+Open a photo in an update — tap Annotate — draw an arrow — tap Done — annotated photo appears with badge
+Mark project complete — Warranty tab appears — builder adds a warranty — client submits a claim — builder sees notification
+All dropdowns show readable text on contrasting background throughout the app
+Hamburger drawer opens consistently every tap
+
+Report every result. Fix all failures before marking complete.
