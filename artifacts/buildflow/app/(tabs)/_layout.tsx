@@ -16,13 +16,16 @@ function ClassicTabLayout() {
   const isWeb = Platform.OS === "web";
   const { user } = useAuth();
   const { getTotalUnread, getPendingApprovals, getTotalUnreadThreadCount, proposals } = useAppData();
-  const unreadMessages = user ? getTotalUnread(user.id) : 0;
+  const rawUnread = user ? getTotalUnread(user.id) : 0;
+  const unreadMessages = rawUnread > 99 ? 99 : rawUnread;
   const pendingApprovals = user ? getPendingApprovals(user.id, user.role, user.email).length : 0;
   const pendingProposals = user?.role === "client"
     ? (proposals ?? []).filter((p) => p.status === "sent").length
     : 0;
-  const projectsBadge = pendingApprovals + pendingProposals;
-  const unreadThreads = user ? getTotalUnreadThreadCount(user.id, user.role) : 0;
+  const rawProjectsBadge = pendingApprovals + pendingProposals;
+  const projectsBadge = rawProjectsBadge > 99 ? 99 : rawProjectsBadge;
+  const rawUnreadThreads = user ? getTotalUnreadThreadCount(user.id, user.role) : 0;
+  const unreadThreads = rawUnreadThreads > 99 ? 99 : rawUnreadThreads;
 
   return (
     <Tabs

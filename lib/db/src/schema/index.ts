@@ -393,6 +393,40 @@ export const todosTable = pgTable("todos", {
   createdAt:        timestamp("created_at").defaultNow(),
 });
 
+// ── files ─────────────────────────────────────────────────────────────────────
+export const filesTable = pgTable("files", {
+  id:             text("id").primaryKey(),
+  projectId:      text("project_id").notNull(),
+  uploadedBy:     text("uploaded_by").notNull(),
+  uploadedByName: text("uploaded_by_name").notNull(),
+  uploadedByRole: text("uploaded_by_role").notNull(),
+  fileName:       text("file_name").notNull(),
+  fileType:       text("file_type").notNull(),
+  fileSize:       integer("file_size").notNull(),
+  url:            text("url").notNull(),
+  folder:         text("folder").default("General"),
+  description:    text("description"),
+  uploadedAt:     timestamp("uploaded_at").defaultNow(),
+});
+
+// ── warranties ────────────────────────────────────────────────────────────────
+export const warrantiesTable = pgTable("warranties", {
+  id:                text("id").primaryKey(),
+  projectId:         text("project_id").notNull(),
+  createdBy:         text("created_by").notNull(),
+  title:             text("title").notNull(),
+  description:       text("description").notNull(),
+  category:          text("category").notNull(),
+  startDate:         text("start_date").notNull(),
+  endDate:           text("end_date").notNull(),
+  warrantyProvider:  text("warranty_provider"),
+  contactInfo:       text("contact_info"),
+  status:            text("status").default("active"),
+  claimsLog:         jsonb("claims_log").$type<Record<string, unknown>[]>().default([]),
+  documentUrl:       text("document_url"),
+  createdAt:         timestamp("created_at").defaultNow(),
+});
+
 // ── payments ──────────────────────────────────────────────────────────────────
 export const paymentsTable = pgTable("payments", {
   id:                    text("id").primaryKey(),
@@ -431,6 +465,8 @@ export const insertPaymentHistorySchema  = createInsertSchema(paymentHistoryTabl
 export const insertTimeClockSchema       = createInsertSchema(timeClockTable);
 export const insertSelectionSchema       = createInsertSchema(selectionsTable);
 export const insertTodoSchema            = createInsertSchema(todosTable);
+export const insertFileSchema            = createInsertSchema(filesTable);
+export const insertWarrantySchema        = createInsertSchema(warrantiesTable);
 
 // ── Select types ──────────────────────────────────────────────────────────────
 export type User            = typeof usersTable.$inferSelect;
@@ -456,6 +492,8 @@ export type PaymentHistory  = typeof paymentHistoryTable.$inferSelect;
 export type TimeClock       = typeof timeClockTable.$inferSelect;
 export type Selection       = typeof selectionsTable.$inferSelect;
 export type Todo            = typeof todosTable.$inferSelect;
+export type ProjectFile     = typeof filesTable.$inferSelect;
+export type Warranty        = typeof warrantiesTable.$inferSelect;
 
 // ── Insert types ──────────────────────────────────────────────────────────────
 export type InsertUser            = z.infer<typeof insertUserSchema>;

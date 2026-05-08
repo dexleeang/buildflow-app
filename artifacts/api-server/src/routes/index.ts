@@ -24,6 +24,7 @@ import subscriptionsRouter from "./subscriptions.js";
 import timeclockRouter from "./timeclock.js";
 import selectionsRouter from "./selections.js";
 import todosRouter from "./todos.js";
+import warrantiesRouter from "./warranties.js";
 
 const router: IRouter = Router();
 
@@ -54,5 +55,6 @@ router.use(subscriptionsRouter);
 router.use(timeclockRouter);
 router.use(selectionsRouter);
 router.use(todosRouter);
+router.use(warrantiesRouter);
 
 export default router;

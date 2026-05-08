@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -16,7 +16,8 @@ import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/context/AuthContext";
 import { useAppData } from "@/context/AppDataContext";
 import { MessageBubble } from "@/components/MessageBubble";
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
+import { PhotoAnnotationViewer } from "@/components/PhotoAnnotationViewer";
 
 const UPDATE_CATEGORIES: Record<string, { icon: string; color: string; label: string }> = {
   framing:    { icon: "construct-outline", color: "#b45309", label: "Framing" },
@@ -38,6 +39,7 @@ export default function UpdateThreadScreen() {
   const { id, updateId } = useLocalSearchParams<{ id: string; updateId: string }>();
   const { getProjectById, getProjectUpdates, messages, addMessage, markThreadRead, threadReadAt } = useAppData();
   const [text, setText] = useState("");
+  const [viewingPhoto, setViewingPhoto] = useState<{ uri?: string | null; color?: string } | null>(null);
   const flatListRef = useRef<FlatList>(null);
 
   const project = getProjectById(id ?? "");
@@ -119,13 +121,17 @@ export default function UpdateThreadScreen() {
         </View>
 
         <View style={s.pinnedBody}>
-          {/* Photo thumbnails row */}
+          {/* Photo thumbnails row — tappable to open annotation viewer */}
           {update.photos.length > 0 && (
             <View style={s.pinnedPhotos}>
               {update.photos.slice(0, 4).map((photo) => (
-                <View key={photo.id} style={[s.pinnedPhoto, { backgroundColor: `${photo.color}25`, borderColor: `${photo.color}50` }]}>
+                <Pressable
+                  key={photo.id}
+                  style={[s.pinnedPhoto, { backgroundColor: `${photo.color}25`, borderColor: `${photo.color}50` }]}
+                  onPress={() => setViewingPhoto({ uri: photo.uri, color: photo.color })}
+                >
                   <Ionicons name="camera-outline" size={14} color={photo.color} />
-                </View>
+                </Pressable>
               ))}
               {update.photos.length > 4 && (
                 <View style={[s.pinnedPhotoMore, { backgroundColor: colors.muted }]}>
@@ -134,6 +140,14 @@ export default function UpdateThreadScreen() {
               )}
             </View>
           )}
+          {/* Annotation viewer */}
+          <PhotoAnnotationViewer
+            visible={!!viewingPhoto}
+            photoUri={viewingPhoto?.uri}
+            photoColor={viewingPhoto?.color}
+            userRole={user.role}
+            onClose={() => setViewingPhoto(null)}
+          />
 
           <View style={s.pinnedMeta}>
             <View style={[s.pinnedAvatar, { backgroundColor: avatarColor }]}>

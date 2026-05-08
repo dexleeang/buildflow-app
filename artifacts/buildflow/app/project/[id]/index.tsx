@@ -22,6 +22,8 @@ import { BudgetCard } from "@/components/BudgetCard";
 import { TimeClockWidget } from "@/components/TimeClockWidget";
 import { SelectionsTab } from "@/components/SelectionsTab";
 import { TodosTab } from "@/components/TodosTab";
+import { FilesTab } from "@/components/FilesTab";
+import { WarrantyTab } from "@/components/WarrantyTab";
 
 const BASE_TABS = [
   { key: "overview", label: "Overview" },
@@ -250,6 +252,7 @@ export default function ProjectDetailScreen() {
   const TABS = [
     ...BASE_TABS,
     ...(project.status === "active" ? [{ key: "drawings", label: "Drawings" }] : []),
+    ...(project.status === "completed" ? [{ key: "warranty", label: "Warranty" }] : []),
   ];
 
   const schedule = getProjectSchedule(project.id);
@@ -709,84 +712,19 @@ export default function ProjectDetailScreen() {
   );
 
   const renderFiles = () => (
-    <ScrollView
-      contentContainerStyle={styles.tabContent}
-      showsVerticalScrollIndicator={false}
-    >
-      {files.map((file) => {
-        const categoryColors: Record<string, string> = {
-          plan: "#1e3a5f",
-          permit: "#f97316",
-          document: "#0ea5e9",
-          photo: "#22c55e",
-        };
-        const catColor = categoryColors[file.category] || colors.primary;
-        const icons: Record<string, any> = {
-          plan: "map-outline",
-          permit: "shield-checkmark-outline",
-          document: "document-text-outline",
-          photo: "image-outline",
-        };
-        return (
-          <Pressable
-            key={file.id}
-            style={({ pressed }) => [
-              styles.fileCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-                opacity: pressed ? 0.9 : 1,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.fileIcon,
-                { backgroundColor: `${catColor}20` },
-              ]}
-            >
-              <Ionicons
-                name={icons[file.category] || "document-outline"}
-                size={20}
-                color={catColor}
-              />
-            </View>
-            <View style={styles.fileInfo}>
-              <Text
-                style={[styles.fileName, { color: colors.foreground }]}
-                numberOfLines={1}
-              >
-                {file.name}
-              </Text>
-              <Text
-                style={[styles.fileMeta, { color: colors.mutedForeground }]}
-              >
-                {file.category.charAt(0).toUpperCase() + file.category.slice(1)}{" "}
-                · {file.size} ·{" "}
-                {formatDate(file.uploadedAt)}
-              </Text>
-            </View>
-            <Ionicons
-              name="download-outline"
-              size={18}
-              color={colors.mutedForeground}
-            />
-          </Pressable>
-        );
-      })}
-      {files.length === 0 && (
-        <View style={styles.empty}>
-          <Ionicons
-            name="folder-open-outline"
-            size={40}
-            color={colors.mutedForeground}
-          />
-          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-            No files uploaded
-          </Text>
-        </View>
-      )}
-    </ScrollView>
+    <FilesTab
+      projectId={project.id}
+      userRole={user?.role ?? "client"}
+      userId={user?.id ?? ""}
+    />
+  );
+
+  const renderWarranty = () => (
+    <WarrantyTab
+      projectId={project.id}
+      userRole={user?.role ?? "client"}
+      clientName={project.clientName ?? "Client"}
+    />
   );
 
   const renderInvoices = () => (
@@ -1142,6 +1080,7 @@ export default function ProjectDetailScreen() {
       case "invoices": return renderInvoices();
       case "quote": return renderQuote();
       case "drawings": return renderDrawings();
+      case "warranty": return renderWarranty();
       default: return renderOverview();
     }
   };
