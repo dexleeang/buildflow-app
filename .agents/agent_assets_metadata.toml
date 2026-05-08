@@ -35,3 +35,9 @@ id = "KIEbvsMixCoYOHAg5cQwx"
 uri = "file://buildflow-source.tar.gz"
 type = "unspecified"
 title = "BuildFlow — Source Code (3.5 MB)"
+
+[[outputs]]
+id = "wgoW2XnUojH9RXxOGhl2h"
+uri = "file://latest.tar.gz"
+type = "unspecified"
+title = "BuildFlow — artifacts + lib (latest.tar.gz)"
